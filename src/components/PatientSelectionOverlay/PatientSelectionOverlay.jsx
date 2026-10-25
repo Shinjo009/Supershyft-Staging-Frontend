@@ -1700,10 +1700,10 @@ const PatientSelectionOverlay = ({
 
   const selectedText = useMemo(() => {
     if (selectedCount === 1) {
-      return '1 patient selected';
+      return '1 member selected';
     }
-    return customFlow ? `${selectedCount} patients selected` : `${selectedCount} members selected`;
-  }, [customFlow, selectedCount]);
+    return `${selectedCount} members selected`;
+  }, [selectedCount]);
 
   const selectedPatients = useMemo(() => {
     if (selectedIds.length <= 0) {
@@ -2286,7 +2286,7 @@ const PatientSelectionOverlay = ({
       const numericIds = groups.map((item) => item.groupId).filter(Boolean);
       const key = toGroupSetKey(numericIds);
       if (!key) {
-        throw new Error(`Select tests for ${patient.name || 'this patient'} before continuing.`);
+        throw new Error(`Select tests for ${patient.name || 'this member'} before continuing.`);
       }
       if (!uniqueSets.has(key)) {
         uniqueSets.set(key, {
@@ -2848,7 +2848,7 @@ const PatientSelectionOverlay = ({
   };
 
   return (
-    <div className="patient-select-overlay" role="dialog" aria-modal="true" aria-label="Select Patients">
+    <div className="patient-select-overlay" role="dialog" aria-modal="true" aria-label="Select members">
       <button type="button" className="patient-select-overlay__close" aria-label="Close" onClick={handleClose}>
         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <rect width="32" height="32" rx="16" fill="#063533"/>
@@ -2859,7 +2859,7 @@ const PatientSelectionOverlay = ({
       <div className={`patient-select-overlay__sheet${view === 'add' ? ' is-add' : ''}${view === 'package' ? ' is-package' : ''}${view === 'package-details' ? ' is-package-details' : ''}${view === 'address' ? ' is-address' : ''}${view === 'schedule' ? ' is-schedule' : ''}${view === 'details' ? ' is-details' : ''}${view === 'payment' ? ' is-payment' : ''}${view === 'confirmed' ? ' is-confirmed' : ''}${view === 'confirmed' && (resultPhase === 'failure' || (customFlow && resultPhase === 'success')) ? ' is-result-screen' : ''}${view === 'package' && customFlow ? ' is-custom-package' : ''}`}>
         {view === 'select' ? (
           <>
-            <h3 className="patient-select-overlay__title">{customFlow ? 'Select patients' : 'Select members'}</h3>
+            <h3 className="patient-select-overlay__title">Select members</h3>
 
             {addMemberSuccess ? (
               <p className="patient-select-overlay__success" role="status">
@@ -2870,6 +2870,7 @@ const PatientSelectionOverlay = ({
             <div className="patient-select-overlay__list">
               {patients.map((patient) => {
                 const selected = selectedIds.includes(patient.id);
+                const customGroups = customFlow ? getCustomGroupsForPatient(patient.id) : [];
                 return (
                   <div key={patient.id}>
                     <div className="patient-select-overlay__row">
@@ -2901,11 +2902,22 @@ const PatientSelectionOverlay = ({
                       <div className="patient-select-overlay__selected-package">
                         <div className="patient-select-overlay__selected-package-left">
                           {customFlow ? null : <SelectedRowPackageIcon />}
-                          <span>
-                            {customFlow
-                              ? (formatCustomGroupNames(getCustomGroupsForPatient(patient.id)) || 'Add tests')
-                              : getPackageForPatient(patient.id).name}
-                          </span>
+                          {customFlow ? (
+                            customGroups.length > 0 ? (
+                              <span className="patient-select-overlay__selected-tests">
+                                {customGroups.map((group, index) => (
+                                  <span key={group.id} className="patient-select-overlay__selected-test">
+                                    {index > 0 ? '• ' : ''}
+                                    {group.title}
+                                  </span>
+                                ))}
+                              </span>
+                            ) : (
+                              <span>Add tests</span>
+                            )
+                          ) : (
+                            <span>{getPackageForPatient(patient.id).name}</span>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -2946,7 +2958,7 @@ const PatientSelectionOverlay = ({
                 setView('add');
               }}
             >
-              {customFlow ? '+ Add new patient' : '+ Add new member'}
+              + Add new member
             </button>
 
             {customPersistError ? (
@@ -3003,7 +3015,7 @@ const PatientSelectionOverlay = ({
               <button
                 type="button"
                 className="patient-add__back"
-                aria-label="Back to select patients"
+                aria-label="Back to select members"
                 onClick={() => {
                   setAddFieldErrors({});
                   setAddSubmitError('');
@@ -3012,7 +3024,7 @@ const PatientSelectionOverlay = ({
               >
                 <BackIcon />
               </button>
-              <h3 className="patient-select-overlay__title">{customFlow ? 'Add a new patient' : 'Add a new member'}</h3>
+              <h3 className="patient-select-overlay__title">Add a new member</h3>
             </div>
 
             <div className="patient-add__body">

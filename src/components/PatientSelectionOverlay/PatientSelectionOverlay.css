@@ -232,13 +232,16 @@
   margin-left: 34px;
   margin-top: 16px;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .patient-select-overlay__selected-package-left {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 
 .patient-select-overlay__selected-package-left span {
@@ -247,8 +250,20 @@
   font-size: 11px;
   font-style: normal;
   font-weight: 600;
-  line-height: normal;
-  white-space: normal;
+  line-height: 16px;
+}
+
+.patient-select-overlay__selected-tests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 6px;
+  min-width: 0;
+}
+
+.patient-select-overlay__selected-test {
+  white-space: nowrap;
 }
 
 .patient-select-overlay__persist-error {
@@ -262,6 +277,7 @@
 
 .patient-select-overlay__selected-package-change {
   display: flex;
+  flex-shrink: 0;
   padding: 10px 12px;
   align-items: center;
   gap: 2px;
@@ -274,6 +290,7 @@
   font-style: normal;
   font-weight: 400;
   line-height: normal;
+  white-space: nowrap;
 }
 
 .patient-select-overlay__list > div + div {
