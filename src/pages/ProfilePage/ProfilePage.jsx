@@ -10,7 +10,6 @@ import settingsIcon from '../../images/Settings.svg';
 import policyIcon from '../../images/Policy.svg';
 import proPhoneIcon from '../../images/Pro-Phone.svg';
 import proMailIcon from '../../images/Pro-Mail.svg';
-import proLocIcon from '../../images/Pro-Loc.svg';
 import proGenAgeIcon from '../../images/Pro-GenAge.svg';
 import { switchAccount } from '../../services/authService';
 import { getMyProfile, invalidateMyProfileCache } from '../../services/profileService';
@@ -18,9 +17,9 @@ import { getMyProfiles, invalidateMyProfilesCache, unlinkMyProfile } from '../..
 import { clearReportRequestCache, clearStoredLatestAssessmentId } from '../../services/reportService';
 import { clearAuthTokens, extractTokensFromResponse, saveAuthTokens } from '../../utils/authStorage';
 import { isSessionAuthError, logAuthError } from '../../utils/sessionAuth';
-import { formatProfileAddressDisplay } from '../../utils/profileAddress';
 import {
   isPrimaryAccountProfile,
+  normalizeProfilePhone,
   resolveDisplayEmail,
   resolvePrimaryLinkedProfile,
   savePrimaryAccountContact,
@@ -170,12 +169,12 @@ const ProfilePage = ({
   }, [profile?.age, profile?.date_of_birth]);
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim() || 'User';
-  const phoneText = profile?.phone ? `+91 ${profile.phone}` : '-';
+  const normalizedPhone = normalizeProfilePhone(profile?.phone);
+  const phoneText = normalizedPhone ? `+91 ${normalizedPhone}` : '-';
   const emailText = useMemo(
     () => resolveDisplayEmail(profile, linkedProfiles) || '-',
     [profile, linkedProfiles],
   );
-  const locationText = formatProfileAddressDisplay(profile);
   const genderText = profile?.gender
     ? `${String(profile.gender).charAt(0).toUpperCase()}${String(profile.gender).slice(1)}`
     : '';
@@ -388,10 +387,6 @@ const ProfilePage = ({
                 <span>{emailText}</span>
               </div>
             ) : null}
-            <div className="profile-page__contact-item profile-page__contact-item--location">
-              <img src={proLocIcon} alt="" aria-hidden="true" />
-              <span>{locationText}</span>
-            </div>
           </div>
 
           <div className="profile-page__section-divider profile-page__section-divider--after-contacts" />
