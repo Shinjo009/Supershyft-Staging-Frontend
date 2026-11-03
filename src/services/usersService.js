@@ -217,6 +217,47 @@ export const unlinkMyProfile = (payload = {}) => {
   return authorizedUsersRequest('/users/me/unlink', 'POST', safePayload);
 };
 
+const fetchPagedUserCollection = async (path, { status, page = 1, limit = 20 } = {}) => {
+  const first = await authorizedRequest(path, {
+    method: 'GET',
+    query: {
+      page,
+      limit,
+      ...(status ? { status } : {}),
+    },
+  });
+  const data = Array.isArray(first?.data) ? [...first.data] : [];
+  const total = Number(first?.meta?.total);
+  const pageSize = Number(first?.meta?.limit) || limit;
+
+  if (Number.isFinite(total) && data.length < total) {
+    const pages = Math.min(Math.ceil(total / pageSize), 10);
+    for (let nextPage = page + 1; nextPage <= pages; nextPage += 1) {
+      const next = await authorizedRequest(path, {
+        method: 'GET',
+        query: {
+          page: nextPage,
+          limit: pageSize,
+          ...(status ? { status } : {}),
+        },
+      });
+      if (Array.isArray(next?.data)) {
+        data.push(...next.data);
+      }
+    }
+  }
+
+  return {
+    data,
+    meta: first?.meta ?? null,
+  };
+};
+
+/** Booked appointments (blood tests + consultations). GET /users/me/appointments */
+export const getMyAppointments = async ({ status, page = 1, limit = 20 } = {}) => (
+  fetchPagedUserCollection('/users/me/appointments', { status, page, limit })
+);
+
 /** Booked consultations for the signed-in user. GET /users/me/consultations */
 export const getMyConsultations = async () => {
   const limit = 20;

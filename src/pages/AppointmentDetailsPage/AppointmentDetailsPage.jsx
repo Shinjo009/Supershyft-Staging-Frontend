@@ -140,12 +140,13 @@ const resolveTypeLabel = (appointment) => {
 const canRescheduleConsultation = (item) => {
   const engagementId = Number(item?.engagementId);
   const expertType = String(item?.expertType || item?.category || '').trim().toLowerCase();
-  const category = String(item?.category || '').trim().toLowerCase();
+  const category = String(item?.category || item?.appointmentType || '').trim().toLowerCase();
   if (!Number.isFinite(engagementId) || engagementId <= 0) {
     return false;
   }
-  if (category === 'blood') {
-    return false;
+  if (category === 'blood' || category === 'blood_test') {
+    const bloodId = Number(item?.bloodBookingId ?? item?.blood_booking_id);
+    return Number.isFinite(bloodId) && bloodId > 0;
   }
   return Boolean(expertType);
 };
@@ -213,7 +214,7 @@ const findConsultationMatch = async (appointment) => {
   }
 };
 
-const AppointmentDetailsPage = ({ appointment = null, onBack, onRescheduled }) => {
+const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBack, onRescheduled }) => {
   const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [showReschedule, setShowReschedule] = useState(false);
   const [expertName, setExpertName] = useState('');
@@ -467,6 +468,7 @@ const AppointmentDetailsPage = ({ appointment = null, onBack, onRescheduled }) =
       {showReschedule ? (
         <RescheduleConsultationSheet
           appointment={appointment}
+          currentUserId={currentUserId}
           onClose={() => setShowReschedule(false)}
           onSuccess={(result, nextSlot) => {
             setShowReschedule(false);

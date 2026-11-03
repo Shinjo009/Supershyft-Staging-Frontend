@@ -113,6 +113,38 @@ export const submitEngagementConsultationConsent = async ({
 };
 
 /**
+ * Reschedule a camp blood collection.
+ * PATCH /engagements/{engagement_id}/reschedule
+ */
+export const rescheduleCampBloodCollection = async ({
+  engagementId,
+  date,
+  slot,
+  cabin,
+} = {}) => {
+  const engagement = Number(engagementId);
+  if (!Number.isFinite(engagement) || engagement <= 0) {
+    throw new Error('Invalid engagement id.');
+  }
+  if (!String(date || '').trim() || !String(slot || '').trim()) {
+    throw new Error('Select a new date and time slot.');
+  }
+
+  const parsedBody = await authorizedRequest(`/engagements/${engagement}/reschedule`, {
+    method: 'PATCH',
+    payload: {
+      blood_collection_date: String(date).trim(),
+      blood_collection_time_slot: String(slot).trim(),
+      ...(cabin != null && String(cabin).trim() !== ''
+        ? { blood_collection_cabin: String(cabin).trim() }
+        : {}),
+    },
+  });
+
+  return parsedBody?.data ?? parsedBody;
+};
+
+/**
  * Engagement details by public code, including offline slot_detail.
  * GET /engagements/code/{engagement_code}
  */

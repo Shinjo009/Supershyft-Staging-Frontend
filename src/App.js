@@ -2521,6 +2521,7 @@ function App() {
       {currentPage === 'all-appointments' && (
         <AllAppointmentsPage
           appointments={campAppointments}
+          currentUserId={selectedAccountId ?? currentUserId}
           onOpenAppointment={(appointment) => {
             const expertId = Number(appointment?.expertId ?? appointment?.expert_id);
             setSelectedAppointment(appointment ? {
@@ -2541,6 +2542,7 @@ function App() {
         <AppointmentDetailsPage
           key={selectedAppointment?.id || selectedAppointment?.consultationId || 'appointment-details'}
           appointment={selectedAppointment}
+          currentUserId={selectedAccountId ?? currentUserId}
           onBack={() => {
             setCurrentPage('all-appointments');
           }}

@@ -2,7 +2,7 @@ const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export const formatApiSlotToDisplay = (slot) => {
-  const match = String(slot || '').match(/^(\d{1,2}):(\d{2})$/);
+  const match = String(slot || '').match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
   if (!match) {
     return slot;
   }
@@ -187,6 +187,125 @@ const resolveCabinSlotSpotLeft = (slotItem, cabinEntry) => {
     return capacity;
   }
   return 0;
+};
+
+const resolveBloodCollectionBlock = (engagementDetails) => {
+  const root = engagementDetails?.data && typeof engagementDetails.data === 'object'
+    ? engagementDetails.data
+    : engagementDetails;
+  if (!root || typeof root !== 'object') {
+    return null;
+  }
+
+  const candidates = [
+    root.slot_detail?.blood_test,
+    root.slot_detail?.blood,
+    root.slot_detail?.blood_collection,
+    root.blood_test,
+    root.blood,
+    root.blood_collection,
+  ];
+
+  return candidates.find((block) => block && typeof block === 'object' && !Array.isArray(block)) || null;
+};
+
+const normalizeAppointmentSlotFromItem = (slotItem) => {
+  if (typeof slotItem === 'string') {
+    const match = slotItem.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    return match ? `${String(Number(match[1])).padStart(2, '0')}:${match[2]}` : '';
+  }
+  const raw = String(slotItem?.slot || slotItem?.time || slotItem?.start_time || slotItem?.apiSlot || '').trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  return match ? `${String(Number(match[1])).padStart(2, '0')}:${match[2]}` : '';
+};
+
+/** Parse camp blood-collection dates/cabins from GET /engagements/{id}. */
+export const parseCampBloodCollectionSchedule = (engagementDetails) => {
+  const bloodByDate = resolveBloodCollectionBlock(engagementDetails) || {};
+  const emptySchedule = {
+    dateOptions: [],
+    cabinsByDate: {},
+    slotsByDate: {},
+    slotDurationMinutes: 15,
+    hasCabins: false,
+    masterEnabled: false,
+  };
+
+  if (Object.keys(bloodByDate).length === 0) {
+    return emptySchedule;
+  }
+
+  if (bloodByDate.is_enable !== undefined && !asEnabledFlag(bloodByDate.is_enable)) {
+    return emptySchedule;
+  }
+
+  const dateKeys = Object.keys(bloodByDate)
+    .filter((dateKey) => /^\d{4}-\d{2}-\d{2}$/.test(dateKey))
+    .filter((dateKey) => isConsultationDateKeyBookable(dateKey))
+    .sort();
+  const cabinsByDate = {};
+  const slotsByDate = {};
+
+  dateKeys.forEach((dateKey) => {
+    const datePayload = bloodByDate[dateKey];
+    const entries = extractConsultationCabinEntries(datePayload);
+    const slotList = Array.isArray(datePayload)
+      ? datePayload
+      : Array.isArray(datePayload?.available_slots)
+        ? datePayload.available_slots
+        : Array.isArray(datePayload?.slots)
+          ? datePayload.slots
+          : [];
+
+    cabinsByDate[dateKey] = entries.map((entry, index) => ({
+      key: entry.cabin_key || entry.cabin || `blood_test_cabin_${index + 1}`,
+      label: entry.cabin_name || entry.cabin_label || entry.cabin_key || `Cabin ${index + 1}`,
+      availableSlots: (Array.isArray(entry.available_slots) ? entry.available_slots : [])
+        .map((slotItem) => {
+          const apiSlot = normalizeAppointmentSlotFromItem(slotItem);
+          if (!apiSlot) {
+            return null;
+          }
+          return {
+            apiSlot,
+            displaySlot: formatApiSlotToDisplay(apiSlot),
+            cabinKey: entry.cabin_key || entry.cabin || `blood_test_cabin_${index + 1}`,
+          };
+        })
+        .filter(Boolean),
+    }));
+
+    const slotMap = new Map();
+    const pushSlot = (slotItem, cabinKey) => {
+      const apiSlot = normalizeAppointmentSlotFromItem(slotItem);
+      if (!apiSlot || slotMap.has(apiSlot)) {
+        return;
+      }
+      slotMap.set(apiSlot, {
+        apiSlot,
+        displaySlot: formatApiSlotToDisplay(apiSlot),
+        cabinKey: cabinKey || slotItem?.cabin_key || slotItem?.cabin || null,
+      });
+    };
+
+    cabinsByDate[dateKey].forEach((cabin) => {
+      cabin.availableSlots.forEach((slot) => pushSlot(slot, cabin.key));
+    });
+    slotList.forEach((slotItem) => pushSlot(slotItem, slotItem?.cabin_key || slotItem?.cabin));
+
+    slotsByDate[dateKey] = Array.from(slotMap.values()).sort((a, b) => a.apiSlot.localeCompare(b.apiSlot));
+  });
+
+  const bookableDateKeys = dateKeys.filter((dateKey) => (slotsByDate[dateKey] || []).length > 0);
+
+  return {
+    dateOptions: bookableDateKeys.map(parseApiDate),
+    cabinsByDate,
+    slotsByDate,
+    slotDurationMinutes: 15,
+    hasCabins: Object.values(cabinsByDate).some((cabins) => cabins.length > 0),
+    masterEnabled: true,
+  };
 };
 
 export const parseDoctorOfflineSchedule = (engagementDetails, expertType = 'doctor') => {

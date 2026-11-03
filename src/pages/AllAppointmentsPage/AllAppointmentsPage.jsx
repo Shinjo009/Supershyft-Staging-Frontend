@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './AllAppointmentsPage.css';
 import RescheduleConsultationSheet from '../../components/RescheduleConsultationSheet';
-import { getMyConsultations } from '../../services/usersService';
-import { appointmentsFromConsultationRows } from '../../utils/myConsultationsAppointments';
+import { getMyAppointments } from '../../services/usersService';
+import {
+  appointmentsFromConsultationRows,
+  mergeAppointmentRows,
+} from '../../utils/myConsultationsAppointments';
 import { reconcileCampAppointmentsWithApi } from '../../utils/campAppointments';
 import backIcon from '../../images/AllAppointments/back.svg';
 import homeIcon from '../../images/AllAppointments/home.svg';
@@ -108,12 +111,13 @@ const formatCabinLabel = (cabinId) => {
 const canRescheduleConsultation = (appointment) => {
   const engagementId = Number(appointment?.engagementId);
   const expertType = String(appointment?.expertType || appointment?.category || '').trim().toLowerCase();
-  const category = String(appointment?.category || '').trim().toLowerCase();
+  const category = String(appointment?.category || appointment?.appointmentType || '').trim().toLowerCase();
   if (!Number.isFinite(engagementId) || engagementId <= 0) {
     return false;
   }
-  if (category === 'blood') {
-    return false;
+  if (category === 'blood' || category === 'blood_test') {
+    const bloodId = Number(appointment?.bloodBookingId ?? appointment?.blood_booking_id);
+    return Number.isFinite(bloodId) && bloodId > 0;
   }
   return Boolean(expertType);
 };
@@ -209,7 +213,7 @@ const decorateScheduledAppointment = (item) => {
   return next;
 };
 
-const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [] }) => {
+const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], currentUserId = null }) => {
   const [activeStatus, setActiveStatus] = useState('scheduled');
   const [activeCategory, setActiveCategory] = useState('all');
   const [periodLabel, setPeriodLabel] = useState(PERIOD_OPTIONS[0]);
@@ -230,12 +234,18 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [] }) =
       setIsLoadingConsultations(true);
     }
     try {
-      const response = await getMyConsultations();
-      const rows = Array.isArray(response?.data) ? response.data : [];
-      const items = await appointmentsFromConsultationRows(rows);
+      const [allResponse, scheduledResponse] = await Promise.all([
+        getMyAppointments(),
+        getMyAppointments({ status: 'scheduled', page: 1, limit: 20 }),
+      ]);
+      const rows = mergeAppointmentRows(
+        Array.isArray(allResponse?.data) ? allResponse.data : [],
+        Array.isArray(scheduledResponse?.data) ? scheduledResponse.data : [],
+      );
+      const items = appointmentsFromConsultationRows(rows);
       setConsultationAppointments(items);
     } catch (error) {
-      console.error('Failed to load consultation appointments:', error);
+      console.error('Failed to load appointments:', error);
       if (!quiet) {
         setConsultationAppointments([]);
       }
@@ -299,6 +309,9 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [] }) =
       expert_id: Number.isFinite(expertId) && expertId > 0 ? expertId : null,
       consultationId: appointment.consultationId ?? appointment.consultation_id ?? null,
       engagementId: appointment.engagementId ?? appointment.engagement_id ?? null,
+      bloodBookingId: appointment.bloodBookingId ?? appointment.blood_booking_id ?? null,
+      bloodCollectionType: appointment.bloodCollectionType ?? appointment.blood_collection_type ?? null,
+      appointmentType: appointment.appointmentType ?? null,
       apiDate: appointment.apiDate ?? null,
       apiSlot: appointment.apiSlot ?? null,
     });
@@ -700,6 +713,7 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [] }) =
       {rescheduleTarget ? (
         <RescheduleConsultationSheet
           appointment={rescheduleTarget}
+          currentUserId={currentUserId}
           onClose={() => setRescheduleTarget(null)}
           onSuccess={async () => {
             setRescheduleTarget(null);

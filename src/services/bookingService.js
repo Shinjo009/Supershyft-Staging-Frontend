@@ -720,6 +720,51 @@ export async function lockSlots(payload) {
 }
 
 /**
+ * Reschedule a home blood collection.
+ * POST /book/reschedule/blood-test
+ */
+export async function rescheduleHomeBloodTest({
+  userId,
+  engagementId,
+  date,
+  slotId,
+  slotLabel,
+  reason = 'Need a later slot',
+} = {}) {
+  const user_id = Number(userId);
+  const engagement_id = Number(engagementId);
+  if (!Number.isInteger(user_id) || user_id <= 0) {
+    throw new Error('Missing user id for blood test reschedule.');
+  }
+  if (!Number.isInteger(engagement_id) || engagement_id <= 0) {
+    throw new Error('Missing engagement for blood test reschedule.');
+  }
+  if (!String(date || '').trim()) {
+    throw new Error('Select a collection date.');
+  }
+  if (!String(slotId || '').trim() || !String(slotLabel || '').trim()) {
+    throw new Error('Select a valid time slot.');
+  }
+
+  return authorizedRequest('/book/reschedule/blood-test', {
+    method: 'POST',
+    payload: {
+      members: [
+        {
+          user_id,
+          engagement_id,
+          blood_collection_date: String(date).trim(),
+          blood_collection_time_slot_id: String(slotId).trim(),
+          blood_collection_time_slot: String(slotLabel).trim(),
+          reschedule_reason: String(reason || 'Need a later slot').trim(),
+        },
+      ],
+    },
+    missingAuthMessage: 'Please log in to reschedule this blood test.',
+  });
+}
+
+/**
  * @returns {Promise<unknown>}
  */
 export async function getMyBookingDrafts() {

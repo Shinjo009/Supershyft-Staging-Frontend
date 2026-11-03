@@ -4,7 +4,14 @@ import calendarIcon from '../../images/supercare/profile/calendar.svg';
 import dayPartIcon from '../../images/supercare/profile/day-part.svg';
 import clockIcon from '../../images/supercare/profile/clock.svg';
 import { getExpertConsultationSlots, rescheduleExpertConsultation } from '../../services/expertsService';
-import { formatApiSlotToDisplay, parseOnlineConsultationSchedule } from '../../utils/campDoctorOfflineSchedule';
+import { getEngagementDetails, rescheduleHomeBloodTest, fetchAvailableSlots, normalizeAvailableSlotsForUi } from '../../services/bookingService';
+import { rescheduleCampBloodCollection } from '../../services/engagementsService';
+import { getMyProfile } from '../../services/profileService';
+import {
+  formatApiSlotToDisplay,
+  parseCampBloodCollectionSchedule,
+  parseOnlineConsultationSchedule,
+} from '../../utils/campDoctorOfflineSchedule';
 import './RescheduleConsultationSheet.css';
 
 const DAY_PARTS = [
@@ -73,7 +80,53 @@ const resolveCabinPayload = (appointment) => {
   return null;
 };
 
-const RescheduleConsultationSheet = ({ appointment, onClose, onSuccess }) => {
+const HOME_DATE_COUNT = 7;
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const buildUpcomingHomeDates = () => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return Array.from({ length: HOME_DATE_COUNT }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    const apiDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return {
+      apiDate,
+      day: DAY_SHORT[date.getDay()],
+      number: date.getDate(),
+      month: MONTH_SHORT[date.getMonth()],
+    };
+  });
+};
+
+const applyFirstSlotSelection = (parsed, setter) => {
+  const firstDate = parsed.dateOptions[0];
+  const firstSlots = firstDate ? (parsed.slotsByDate[firstDate.apiDate] || []) : [];
+  const firstPart = partsForSlots(firstSlots)[0] || '';
+  const firstSlot = firstSlots.find((slot) => partForSlot(slot.apiSlot) === firstPart);
+  setter({
+    schedule: parsed,
+    selectedDate: firstDate?.apiDate || '',
+    selectedPart: firstPart,
+    selectedSlotId: firstSlot?.apiSlot || '',
+  });
+};
+
+const resolveBloodCollectionType = (appointment) => {
+  const value = String(appointment?.bloodCollectionType || appointment?.blood_collection_type || '').trim().toLowerCase();
+  if (value === 'home' || value === 'home_collection') {
+    return 'home_collection';
+  }
+  return 'camp_collection';
+};
+
+const isBloodAppointment = (appointment) => {
+  const category = String(appointment?.category || appointment?.appointmentType || '').trim().toLowerCase();
+  return category === 'blood' || category === 'blood_test';
+};
+
+const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClose, onSuccess }) => {
   const [schedule, setSchedule] = useState(null);
   const [slotsStatus, setSlotsStatus] = useState('idle');
   const [selectedDate, setSelectedDate] = useState('');
@@ -81,13 +134,17 @@ const RescheduleConsultationSheet = ({ appointment, onClose, onSuccess }) => {
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [resolvedUserId, setResolvedUserId] = useState(() => Number(currentUserId) || null);
 
   const expertType = String(appointment?.expertType || appointment?.category || '').trim().toLowerCase();
   const expertId = appointment?.expertId ?? null;
   const engagementId = appointment?.engagementId ?? null;
+  const bloodAppointment = isBloodAppointment(appointment);
+  const bloodCollectionType = resolveBloodCollectionType(appointment);
+  const isHomeBlood = bloodAppointment && bloodCollectionType === 'home_collection';
 
   useEffect(() => {
-    if (!expertType) {
+    if (!bloodAppointment && !expertType) {
       setSlotsStatus('error');
       setError('This appointment cannot be rescheduled.');
       return undefined;
@@ -96,34 +153,104 @@ const RescheduleConsultationSheet = ({ appointment, onClose, onSuccess }) => {
     let active = true;
     setSlotsStatus('loading');
     setError('');
-    getExpertConsultationSlots(expertType, { expertId })
-      .then((data) => {
-        if (!active) return;
-        const parsed = parseOnlineConsultationSchedule({ data }, expertType);
-        const firstDate = parsed.dateOptions[0];
-        const firstSlots = firstDate ? (parsed.slotsByDate[firstDate.apiDate] || []) : [];
-        const firstPart = partsForSlots(firstSlots)[0] || '';
-        const firstSlot = firstSlots.find((slot) => partForSlot(slot.apiSlot) === firstPart);
-        setSchedule(parsed);
-        setSelectedDate(firstDate?.apiDate || '');
-        setSelectedPart(firstPart);
-        setSelectedSlotId(firstSlot?.apiSlot || '');
-        setSlotsStatus('ready');
-      })
-      .catch(() => {
-        if (!active) return;
-        setSchedule(null);
-        setSelectedDate('');
-        setSelectedPart('');
-        setSelectedSlotId('');
-        setSlotsStatus('error');
-        setError('Unable to load appointment slots.');
+
+    const applyParsed = (parsed) => {
+      if (!active) return;
+      applyFirstSlotSelection(parsed, ({ schedule: nextSchedule, selectedDate: nextDate, selectedPart: nextPart, selectedSlotId: nextSlot }) => {
+        setSchedule(nextSchedule);
+        setSelectedDate(nextDate);
+        setSelectedPart(nextPart);
+        setSelectedSlotId(nextSlot);
       });
+      setSlotsStatus('ready');
+    };
+
+    const loadHomeBloodSlots = async (userId, dateKey, existingSchedule = null) => {
+      const response = await fetchAvailableSlots({
+        members: [
+          {
+            user_id: Number(userId),
+            engagement_id: Number(engagementId),
+            blood_collection_date: dateKey,
+          },
+        ],
+      });
+      const normalized = normalizeAvailableSlotsForUi(response);
+      const daySlots = normalized.map((slot) => ({
+        apiSlot: String(slot.slot_time || '').slice(0, 5) || slot.displayLabel,
+        displaySlot: slot.displayLabel,
+        slotTimeId: slot.stm_id,
+        durationMinutes: 30,
+      }));
+      const dates = existingSchedule?.dateOptions || buildUpcomingHomeDates();
+      const slotsByDate = {
+        ...(existingSchedule?.slotsByDate || {}),
+        [dateKey]: daySlots,
+      };
+      return {
+        dateOptions: dates,
+        slotsByDate,
+        slotDurationMinutes: 30,
+        hasCabins: false,
+      };
+    };
+
+    const loadSlots = async () => {
+      if (!bloodAppointment) {
+        const data = await getExpertConsultationSlots(expertType, { expertId });
+        applyParsed(parseOnlineConsultationSchedule({ data }, expertType));
+        return;
+      }
+
+      if (isHomeBlood) {
+        let userId = Number(currentUserId || appointment?.userId || appointment?.user_id || 0);
+        if (!Number.isFinite(userId) || userId <= 0) {
+          const profile = await getMyProfile();
+          const profileData = profile?.data && typeof profile.data === 'object' ? profile.data : profile;
+          userId = Number(profileData?.user_id || profileData?.id || 0);
+        }
+        if (!Number.isFinite(userId) || userId <= 0) {
+          throw new Error('Missing user id for blood test reschedule.');
+        }
+        if (active) {
+          setResolvedUserId(userId);
+        }
+        const dates = buildUpcomingHomeDates();
+        const firstDate = dates[0]?.apiDate;
+        const parsed = firstDate
+          ? await loadHomeBloodSlots(userId, firstDate, { dateOptions: dates, slotsByDate: {} })
+          : { dateOptions: dates, slotsByDate: {}, slotDurationMinutes: 30 };
+        applyParsed(parsed);
+        return;
+      }
+
+      const engagement = await getEngagementDetails(engagementId);
+      applyParsed(parseCampBloodCollectionSchedule(engagement));
+    };
+
+    loadSlots().catch((loadError) => {
+      if (!active) return;
+      setSchedule(null);
+      setSelectedDate('');
+      setSelectedPart('');
+      setSelectedSlotId('');
+      setSlotsStatus('error');
+      setError(loadError?.message || 'Unable to load appointment slots.');
+    });
 
     return () => {
       active = false;
     };
-  }, [expertType, expertId]);
+  }, [
+    bloodAppointment,
+    isHomeBlood,
+    expertType,
+    expertId,
+    engagementId,
+    currentUserId,
+    appointment?.userId,
+    appointment?.user_id,
+  ]);
 
   useEffect(() => {
     const scroller = document.querySelector('.app-scroll');
@@ -147,12 +274,51 @@ const RescheduleConsultationSheet = ({ appointment, onClose, onSuccess }) => {
     : '';
 
   const selectDate = (dateKey) => {
-    const slots = schedule?.slotsByDate?.[dateKey] || [];
-    const nextPart = partsForSlots(slots)[0] || '';
-    const nextSlot = slots.find((slot) => partForSlot(slot.apiSlot) === nextPart);
-    setSelectedDate(dateKey);
-    setSelectedPart(nextPart);
-    setSelectedSlotId(nextSlot?.apiSlot || '');
+    const applyDay = (slots) => {
+      const nextPart = partsForSlots(slots)[0] || '';
+      const nextSlot = slots.find((slot) => partForSlot(slot.apiSlot) === nextPart);
+      setSelectedDate(dateKey);
+      setSelectedPart(nextPart);
+      setSelectedSlotId(nextSlot?.apiSlot || '');
+    };
+
+    if (isHomeBlood && resolvedUserId && (!schedule?.slotsByDate?.[dateKey] || schedule.slotsByDate[dateKey].length === 0)) {
+      setSlotsStatus('loading');
+      fetchAvailableSlots({
+        members: [
+          {
+            user_id: Number(resolvedUserId),
+            engagement_id: Number(engagementId),
+            blood_collection_date: dateKey,
+          },
+        ],
+      })
+        .then((response) => {
+          const daySlots = normalizeAvailableSlotsForUi(response).map((slot) => ({
+            apiSlot: String(slot.slot_time || '').slice(0, 5) || slot.displayLabel,
+            displaySlot: slot.displayLabel,
+            slotTimeId: slot.stm_id,
+            durationMinutes: 30,
+          }));
+          setSchedule((current) => ({
+            ...(current || {}),
+            dateOptions: current?.dateOptions || buildUpcomingHomeDates(),
+            slotsByDate: {
+              ...(current?.slotsByDate || {}),
+              [dateKey]: daySlots,
+            },
+          }));
+          applyDay(daySlots);
+          setSlotsStatus('ready');
+        })
+        .catch((loadError) => {
+          setError(loadError?.message || 'Unable to load appointment slots.');
+          setSlotsStatus('error');
+        });
+      return;
+    }
+
+    applyDay(schedule?.slotsByDate?.[dateKey] || []);
   };
 
   const selectPart = (part) => {
@@ -180,18 +346,42 @@ const RescheduleConsultationSheet = ({ appointment, onClose, onSuccess }) => {
     setSubmitting(true);
     setError('');
     try {
-      const result = await rescheduleExpertConsultation({
-        engagementId,
-        expertType,
-        date: selectedDate,
-        slot: chosenSlot.apiSlot,
-        cabin: resolveCabinPayload(appointment),
-      });
+      let result;
+      if (bloodAppointment && isHomeBlood) {
+        result = await rescheduleHomeBloodTest({
+          userId: resolvedUserId,
+          engagementId,
+          date: selectedDate,
+          slotId: chosenSlot.slotTimeId,
+          slotLabel: chosenSlot.displaySlot,
+        });
+      } else if (bloodAppointment) {
+        const cabin = chosenSlot.cabinKey
+          || chosenSlot.cabin
+          || (schedule?.cabinsByDate?.[selectedDate] || []).find((item) => (
+            (item.availableSlots || []).some((slot) => slot.apiSlot === chosenSlot.apiSlot)
+          ))?.key
+          || resolveCabinPayload(appointment);
+        result = await rescheduleCampBloodCollection({
+          engagementId,
+          date: selectedDate,
+          slot: chosenSlot.apiSlot,
+          cabin,
+        });
+      } else {
+        result = await rescheduleExpertConsultation({
+          engagementId,
+          expertType,
+          date: selectedDate,
+          slot: chosenSlot.apiSlot,
+          cabin: chosenSlot.cabin ?? resolveCabinPayload(appointment),
+        });
+      }
       if (typeof onSuccess === 'function') {
         onSuccess(result, {
-          date: result?.date || selectedDate,
-          slot: result?.slot || chosenSlot.apiSlot,
-          cabin: result?.cabin ?? resolveCabinPayload(appointment),
+          date: result?.date || result?.blood_collection_date || selectedDate,
+          slot: result?.slot || result?.blood_collection_time_slot || chosenSlot.apiSlot,
+          cabin: result?.cabin || result?.blood_collection_cabin || chosenSlot.cabinKey || resolveCabinPayload(appointment),
         });
       } else if (typeof onClose === 'function') {
         onClose();
