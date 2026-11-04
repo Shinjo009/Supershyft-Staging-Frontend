@@ -61,6 +61,34 @@
   white-space: nowrap;
 }
 
+/* Match Login "Sign Up" underline link treatment */
+.home-collection-card__reschedule {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-family: 'Lato', 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: 0.06px;
+  text-decoration: underline;
+  cursor: pointer;
+  opacity: 0.9;
+}
+
+.home-collection-card__reschedule:hover {
+  opacity: 0.8;
+}
+
+.home-collection-card__reschedule:focus-visible {
+  outline: 1px solid rgba(144, 223, 158, 0.6);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .home-page--b2c-scheduled .home-page-scheduled__card--home-collection-wrap,
 .home-page--b2b-camp .home-page-scheduled__card--home-collection-wrap {
   margin-top: 0;

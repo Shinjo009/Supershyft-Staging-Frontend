@@ -2151,6 +2151,11 @@ const HomePage = ({
               pill={slotNorm.isB2b ? 'Arrive 10 mins early' : null}
               rows={slotCardRows}
               statusText={isB2cScheduled ? 'Your Health Companion is on the way' : null}
+              onReschedule={
+                isB2cScheduled && typeof onOpenAllAppointments === 'function'
+                  ? onOpenAllAppointments
+                  : null
+              }
             />
           </div>
 

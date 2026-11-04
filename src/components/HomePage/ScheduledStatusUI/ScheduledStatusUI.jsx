@@ -93,13 +93,31 @@ const SlotRowIcon = ({ type }) => {
  * or "Collection Cabin" (slot passed / walk-in).
  * @param {{ id: string, icon?: 'time'|'location'|'calendar'|'cabin', title: string, sub?: string }[]} rows
  * @param {{ prefix: string, highlight: string, suffix?: string }} [walkInMessage]
+ * @param {() => void} [onReschedule] — underline action on the right of the title (B2C Home Collection)
  */
-export const SlotDetailsCard = ({ title, pill, rows = [], statusText, walkInMessage = null }) => (
+export const SlotDetailsCard = ({
+  title,
+  pill,
+  rows = [],
+  statusText,
+  walkInMessage = null,
+  onReschedule = null,
+}) => (
   <section className="home-collection-card" aria-label={title}>
-    {pill ? (
+    {pill || onReschedule ? (
       <div className="home-collection-card__head">
         <h3 className="home-collection-card__title">{title}</h3>
-        <span className="home-collection-card__arrive-pill">{pill}</span>
+        {pill ? (
+          <span className="home-collection-card__arrive-pill">{pill}</span>
+        ) : (
+          <button
+            type="button"
+            className="home-collection-card__reschedule"
+            onClick={onReschedule}
+          >
+            Reschedule
+          </button>
+        )}
       </div>
     ) : (
       <h3 className="home-collection-card__title">{title}</h3>
