@@ -3,7 +3,7 @@ import './PatientSelectionOverlay.css';
 import maleAvatar from '../../images/male-avatar.png';
 import femaleAvatar from '../../images/female-avatar.png';
 import { getMyProfiles, createMySubProfile, invalidateMyProfilesCache } from '../../services/usersService';
-import { createMyAddress, getMyProfile, listMyAddresses } from '../../services/profileService';
+import { createAddressForAccount, getMyProfile, listMyAddresses } from '../../services/profileService';
 import {
   assignGroupsToPackage,
   createDiagnosticPackage,
@@ -2524,14 +2524,30 @@ const PatientSelectionOverlay = ({
       }
 
       if (!showSavedPicker && BACKEND_ENABLED) {
-        const created = await createMyAddress(bookingFormToAddressPayload(nextAddressData));
-        if (created?.user_address_id) {
+        const payload = bookingFormToAddressPayload(nextAddressData);
+        const actorId = Number(profileData?.user_id || profileData?.id || 0);
+        const targetIds = [...new Set(
+          selectedPatients
+            .map((patient) => getNumericPatientUserId(patient))
+            .filter((id) => Number.isInteger(id) && id > 0),
+        )];
+        const idsToSave = targetIds.length > 0 ? targetIds : [actorId];
+        let createdForActor = null;
+
+        for (const userId of idsToSave) {
+          const created = await createAddressForAccount(userId, payload, actorId);
+          if (Number(userId) === actorId && created?.user_address_id) {
+            createdForActor = created;
+          }
+        }
+
+        if (createdForActor?.user_address_id) {
           setSavedAddresses((prev) => (
-            prev.some((row) => Number(row.user_address_id) === Number(created.user_address_id))
+            prev.some((row) => Number(row.user_address_id) === Number(createdForActor.user_address_id))
               ? prev
-              : [...prev, created]
+              : [...prev, createdForActor]
           ));
-          setSelectedSavedAddressId(created.user_address_id);
+          setSelectedSavedAddressId(createdForActor.user_address_id);
         }
         setAddingSavedAddress(false);
       }

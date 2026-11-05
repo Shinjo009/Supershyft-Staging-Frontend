@@ -157,11 +157,13 @@ export const authorizedRequest = async (
     extraHeaders = {},
     requireAuth = true,
     missingAuthMessage = 'You are not logged in. Please login again.',
+    accessToken: accessTokenOverride = '',
+    isolateSession = false,
   } = {}
 ) => {
   ensureBackendConfigured();
 
-  const initialAccessToken = requireAuth ? getAccessToken() : '';
+  const initialAccessToken = requireAuth ? (accessTokenOverride || getAccessToken()) : '';
   if (requireAuth && !initialAccessToken) {
     const detail = { reason: 'missing_access_token', path };
     logAuthError('Authorized request blocked', missingAuthMessage, detail);
@@ -179,7 +181,7 @@ export const authorizedRequest = async (
     accessToken: initialAccessToken,
   });
 
-  if (requireAuth && response.status === 401) {
+  if (requireAuth && response.status === 401 && !isolateSession) {
     try {
       const refreshedAccessToken = await refreshAccessToken();
       ({ response, parsedBody } = await runRequest({
@@ -203,7 +205,7 @@ export const authorizedRequest = async (
   }
 
   if (!response.ok) {
-    if (requireAuth && response.status === 401) {
+    if (requireAuth && response.status === 401 && !isolateSession) {
       const detail = { path, status: 401, body: parsedBody };
       logAuthError('Unauthorized after token refresh', getErrorMessage(parsedBody), detail);
       clearAuthTokens();
