@@ -742,7 +742,7 @@ export async function rescheduleHomeBloodTest({
   if (!String(date || '').trim()) {
     throw new Error('Select a collection date.');
   }
-  if (!String(slotId || '').trim() || !String(slotLabel || '').trim()) {
+  if (!String(slotLabel || '').trim()) {
     throw new Error('Select a valid time slot.');
   }
 

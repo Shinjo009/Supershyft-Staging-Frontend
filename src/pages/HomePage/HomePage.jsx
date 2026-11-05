@@ -454,11 +454,60 @@ const formatSlotTimeLabel = (raw) => {
   return value;
 };
 
+/** Parse blood-slot start into 24h hours/minutes for Collection Window display. */
+const parseSlotStartParts = (raw) => {
+  const value = String(raw || '').trim();
+  if (!value) {
+    return null;
+  }
+
+  const twentyFour = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (twentyFour) {
+    return { hours: Number(twentyFour[1]), minutes: Number(twentyFour[2]) };
+  }
+
+  const twelveHour = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (twelveHour) {
+    let hours = Number(twelveHour[1]);
+    const minutes = Number(twelveHour[2]);
+    const period = twelveHour[3].toUpperCase();
+    if (period === 'PM' && hours !== 12) {
+      hours += 12;
+    }
+    if (period === 'AM' && hours === 12) {
+      hours = 0;
+    }
+    return { hours, minutes };
+  }
+
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    return { hours: parsed.getHours(), minutes: parsed.getMinutes() };
+  }
+
+  return null;
+};
+
+const formatHourMinuteLabel = (hours, minutes) => {
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHour = hours % 12 || 12;
+  return `${displayHour}:${String(minutes).padStart(2, '0')} ${period}`;
+};
+
+/** Blood-test Collection Window display: start time + 1 hour buffer. */
 const formatB2cTestingWindowTitle = (slotNorm) => {
-  const start = formatSlotTimeLabel(slotNorm?.slotStart);
-  const end = formatSlotTimeLabel(slotNorm?.slotEnd);
+  const parts = parseSlotStartParts(slotNorm?.slotStart);
   const date = formatB2cEngagementDate(slotNorm?.engagementDateRaw);
-  const timePart = [start, end].filter(Boolean).join(' - ');
+  let timePart = '';
+
+  if (parts) {
+    const endTotal = (parts.hours * 60) + parts.minutes + 60;
+    const endHours = Math.floor(endTotal / 60) % 24;
+    const endMinutes = endTotal % 60;
+    timePart = `${formatHourMinuteLabel(parts.hours, parts.minutes)} - ${formatHourMinuteLabel(endHours, endMinutes)}`;
+  } else {
+    timePart = formatSlotTimeLabel(slotNorm?.slotStart);
+  }
 
   if (timePart && date) {
     return `${timePart} | ${date}`;

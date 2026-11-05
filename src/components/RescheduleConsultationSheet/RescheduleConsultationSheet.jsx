@@ -4,7 +4,7 @@ import calendarIcon from '../../images/supercare/profile/calendar.svg';
 import dayPartIcon from '../../images/supercare/profile/day-part.svg';
 import clockIcon from '../../images/supercare/profile/clock.svg';
 import { getExpertConsultationSlots, rescheduleExpertConsultation } from '../../services/expertsService';
-import { getEngagementDetails, rescheduleHomeBloodTest, fetchAvailableSlots, normalizeAvailableSlotsForUi } from '../../services/bookingService';
+import { getEngagementDetails, rescheduleHomeBloodTest, fetchAvailableSlots, lockSlots, normalizeAvailableSlotsForUi } from '../../services/bookingService';
 import { rescheduleCampBloodCollection } from '../../services/engagementsService';
 import { getMyProfile } from '../../services/profileService';
 import {
@@ -87,6 +87,7 @@ const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 const buildUpcomingHomeDates = () => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() + 1);
   return Array.from({ length: HOME_DATE_COUNT }, (_, index) => {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
@@ -99,6 +100,25 @@ const buildUpcomingHomeDates = () => {
     };
   });
 };
+
+const resolveHomeSlotTimeId = (slot) => String(
+  slot?.stm_id
+  || slot?.slot_id
+  || slot?.slotId
+  || slot?.blood_collection_time_slot_id
+  || slot?.time_slot_id
+  || slot?.id
+  || ''
+).trim();
+
+const mapHomeBloodDaySlots = (response) => (
+  normalizeAvailableSlotsForUi(response).map((slot) => ({
+    apiSlot: String(slot.slot_time || '').slice(0, 5) || slot.displayLabel,
+    displaySlot: slot.displayLabel,
+    slotTimeId: resolveHomeSlotTimeId(slot),
+    durationMinutes: 30,
+  }))
+);
 
 const applyFirstSlotSelection = (parsed, setter) => {
   const firstDate = parsed.dateOptions[0];
@@ -138,7 +158,7 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
 
   const expertType = String(appointment?.expertType || appointment?.category || '').trim().toLowerCase();
   const expertId = appointment?.expertId ?? null;
-  const engagementId = appointment?.engagementId ?? null;
+  const engagementId = appointment?.engagementId ?? appointment?.engagement_id ?? null;
   const bloodAppointment = isBloodAppointment(appointment);
   const bloodCollectionType = resolveBloodCollectionType(appointment);
   const isHomeBlood = bloodAppointment && bloodCollectionType === 'home_collection';
@@ -175,13 +195,7 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
           },
         ],
       });
-      const normalized = normalizeAvailableSlotsForUi(response);
-      const daySlots = normalized.map((slot) => ({
-        apiSlot: String(slot.slot_time || '').slice(0, 5) || slot.displayLabel,
-        displaySlot: slot.displayLabel,
-        slotTimeId: slot.stm_id,
-        durationMinutes: 30,
-      }));
+      const daySlots = mapHomeBloodDaySlots(response);
       const dates = existingSchedule?.dateOptions || buildUpcomingHomeDates();
       const slotsByDate = {
         ...(existingSchedule?.slotsByDate || {}),
@@ -294,12 +308,7 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
         ],
       })
         .then((response) => {
-          const daySlots = normalizeAvailableSlotsForUi(response).map((slot) => ({
-            apiSlot: String(slot.slot_time || '').slice(0, 5) || slot.displayLabel,
-            displaySlot: slot.displayLabel,
-            slotTimeId: slot.stm_id,
-            durationMinutes: 30,
-          }));
+          const daySlots = mapHomeBloodDaySlots(response);
           setSchedule((current) => ({
             ...(current || {}),
             dateOptions: current?.dateOptions || buildUpcomingHomeDates(),
@@ -348,12 +357,33 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
     try {
       let result;
       if (bloodAppointment && isHomeBlood) {
+        const slotId = String(chosenSlot.slotTimeId || '').trim();
+        const slotLabel = String(chosenSlot.displaySlot || '').trim();
+        const lockResponse = await lockSlots({
+          members: [
+            {
+              user_id: Number(resolvedUserId),
+              engagement_id: Number(engagementId),
+              blood_collection_date: selectedDate,
+              blood_collection_time_slot_id: slotId,
+              blood_collection_time_slot: slotLabel,
+            },
+          ],
+        });
+        const lockMembers = lockResponse?.data?.members || lockResponse?.members || [];
+        const failedLock = lockMembers.find((member) => {
+          const status = String(member?.status || '').toLowerCase();
+          return status && status !== 'success';
+        });
+        if (failedLock) {
+          throw new Error(failedLock.message || 'Could not lock the selected slot. Please try again.');
+        }
         result = await rescheduleHomeBloodTest({
           userId: resolvedUserId,
           engagementId,
           date: selectedDate,
-          slotId: chosenSlot.slotTimeId,
-          slotLabel: chosenSlot.displaySlot,
+          slotId,
+          slotLabel,
         });
       } else if (bloodAppointment) {
         const cabin = chosenSlot.cabinKey
