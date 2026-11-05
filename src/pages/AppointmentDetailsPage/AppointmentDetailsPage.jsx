@@ -3,6 +3,7 @@ import './AppointmentDetailsPage.css';
 import RescheduleConsultationSheet from '../../components/RescheduleConsultationSheet';
 import { getExpertById } from '../../services/expertsService';
 import { getMyConsultations } from '../../services/usersService';
+import { isBloodCollectionActionsClosed } from '../../utils/myConsultationsAppointments';
 import backIcon from '../../images/AppointmentDetails/back.svg';
 import starIcon from '../../images/AppointmentDetails/star.svg';
 import dateIcon from '../../images/AppointmentDetails/icon-date.svg';
@@ -145,6 +146,9 @@ const canRescheduleConsultation = (item) => {
     return false;
   }
   if (category === 'blood' || category === 'blood_test') {
+    if (isBloodCollectionActionsClosed(item)) {
+      return false;
+    }
     const bloodId = Number(item?.bloodBookingId ?? item?.blood_booking_id);
     return Number.isFinite(bloodId) && bloodId > 0;
   }
@@ -443,6 +447,7 @@ const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBa
       </div>
 
       <div className="appointment-details-page__actions">
+        {isBloodCollectionActionsClosed(appointment) ? null : (
         <div className="appointment-details-page__actions-row">
           <button
             type="button"
@@ -460,6 +465,7 @@ const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBa
             Cancel
           </button>
         </div>
+        )}
         <button type="button" className="appointment-details-page__btn appointment-details-page__btn--join" disabled>
           Join Call
         </button>

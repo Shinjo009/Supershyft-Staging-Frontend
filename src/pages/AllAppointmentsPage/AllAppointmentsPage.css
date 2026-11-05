@@ -599,42 +599,43 @@
 
 .all-appointments-page__info-popup {
   position: absolute;
-  right: 18px;
+  right: 12px;
   top: 38px;
   width: 226px;
   height: 73px;
   z-index: 5;
+  pointer-events: none;
 }
 
 .all-appointments-page__info-popup-bg {
   position: absolute;
-  inset: 0;
-  display: block;
-}
-
-.all-appointments-page__info-popup-bg svg {
+  left: 0;
+  top: 0;
   width: 226px;
   height: 73px;
   display: block;
 }
 
-.all-appointments-page__info-popup-content {
+.all-appointments-page__info-popup-mark {
   position: absolute;
-  inset: 0;
-  padding: 20px 16px 12px 14px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  z-index: 1;
+  left: 9px;
+  top: 18px;
+  width: 12px;
+  height: 12px;
+  display: block;
 }
 
 .all-appointments-page__info-popup-text {
+  position: absolute;
+  left: 29px;
+  top: 16px;
+  width: 189px;
   margin: 0;
   color: #ccc;
   font-family: "DM Sans", sans-serif;
   font-size: 12px;
   font-weight: 400;
+  font-variation-settings: "opsz" 14;
   line-height: normal;
 }
 

@@ -4,6 +4,7 @@ import RescheduleConsultationSheet from '../../components/RescheduleConsultation
 import { getMyAppointments } from '../../services/usersService';
 import {
   appointmentsFromConsultationRows,
+  isBloodCollectionActionsClosed,
   mergeAppointmentRows,
 } from '../../utils/myConsultationsAppointments';
 import { reconcileCampAppointmentsWithApi } from '../../utils/campAppointments';
@@ -16,6 +17,8 @@ import chevronIcon from '../../images/AllAppointments/chevron.svg';
 import cabinIcon from '../../images/AllAppointments/cabin.svg';
 import periodChevronIcon from '../../images/AllAppointments/period-chevron.svg';
 import infoIcon from '../../images/AllAppointments/info.svg';
+import bloodInfoBubble from '../../images/AllAppointments/blood-info-bubble.svg';
+import bloodInfoMark from '../../images/AllAppointments/blood-info-mark.svg';
 import timelineLine from '../../images/AllAppointments/timeline.svg';
 
 const STATUS_TABS = [
@@ -116,6 +119,9 @@ const canRescheduleConsultation = (appointment) => {
     return false;
   }
   if (category === 'blood' || category === 'blood_test') {
+    if (isBloodCollectionActionsClosed(appointment)) {
+      return false;
+    }
     const bloodId = Number(appointment?.bloodBookingId ?? appointment?.blood_booking_id);
     return Number.isFinite(bloodId) && bloodId > 0;
   }
@@ -187,9 +193,14 @@ const decorateScheduledAppointment = (item) => {
       next.mode = 'Home Collection';
       next.modeIcon = 'home';
     }
-    next.primaryAction = next.primaryAction || 'Cancel';
-    next.primaryTone = next.primaryTone || 'red';
-    next.secondaryAction = next.secondaryAction || 'Reschedule';
+    if (isBloodCollectionActionsClosed(next)) {
+      delete next.primaryAction;
+      delete next.secondaryAction;
+    } else {
+      next.primaryAction = next.primaryAction || 'Cancel';
+      next.primaryTone = next.primaryTone || 'red';
+      next.secondaryAction = next.secondaryAction || 'Reschedule';
+    }
     next.showInfo = true;
   }
 
@@ -221,6 +232,7 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
   const [isLoadingConsultations, setIsLoadingConsultations] = useState(true);
   const [hasLoadedConsultations, setHasLoadedConsultations] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [bloodInfoId, setBloodInfoId] = useState(null);
 
   const cyclePeriod = () => {
     setPeriodLabel((current) => {
@@ -280,8 +292,12 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
         // are superseded by API status mapping when present.
         && (item.status || 'scheduled') === 'scheduled'
       ));
-      return [...apiAppointments, ...extras];
-    }
+    return [...apiAppointments, ...extras].map((item) => (
+      isBloodCollectionActionsClosed(item)
+        ? { ...item, primaryAction: null, secondaryAction: null }
+        : item
+    ));
+  }
 
     let result = reconciledLocal;
     if (!result.some((item) => (item.status || 'scheduled') === 'scheduled')) {
@@ -299,6 +315,10 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
   }, [mergedAppointments, activeStatus, activeCategory]);
 
   const openAppointmentDetails = (appointment) => {
+    const category = String(appointment?.category || appointment?.appointmentType || '').trim().toLowerCase();
+    if (category === 'blood' || category === 'blood_test') {
+      return;
+    }
     if (typeof onOpenAppointment !== 'function' || !appointment) {
       return;
     }
@@ -427,13 +447,39 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
             type="button"
             className="all-appointments-page__info-btn all-appointments-page__info-btn--scheduled"
             aria-label="Appointment info"
+            aria-expanded={appointment.category === 'blood' ? bloodInfoId === appointment.id : undefined}
             onClick={(event) => {
               event.stopPropagation();
+              if (appointment.category === 'blood' || appointment.appointmentType === 'blood_test') {
+                setBloodInfoId((current) => (current === appointment.id ? null : appointment.id));
+                return;
+              }
               openAppointmentDetails(appointment);
             }}
           >
             <img src={infoIcon} alt="" width="14" height="14" />
           </button>
+        ) : null}
+        {(appointment.category === 'blood' || appointment.appointmentType === 'blood_test') && bloodInfoId === appointment.id ? (
+          <div className="all-appointments-page__info-popup" role="dialog" aria-label="Blood collection information">
+            <img
+              className="all-appointments-page__info-popup-bg"
+              src={bloodInfoBubble}
+              alt=""
+              width="226"
+              height="73"
+            />
+            <img
+              className="all-appointments-page__info-popup-mark"
+              src={bloodInfoMark}
+              alt=""
+              width="12"
+              height="12"
+            />
+            <p className="all-appointments-page__info-popup-text">
+              Rescheduling or Cancellation is allowed till 4 hours before the appointment
+            </p>
+          </div>
         ) : null}
       </>
     );
@@ -684,6 +730,10 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
             cardContent = renderScheduledCard(appointment, accent, kind);
           }
 
+          const opensDetails = status === 'scheduled'
+            && appointment.category !== 'blood'
+            && appointment.appointmentType !== 'blood_test';
+
           return (
             <div className="all-appointments-page__row" key={appointment.id}>
               <div className="all-appointments-page__rail" aria-hidden="true">
@@ -691,16 +741,16 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
               </div>
 
               <article
-                className={`all-appointments-page__card${isCompleted ? ' all-appointments-page__card--completed' : ''}${isCancelled ? ' all-appointments-page__card--cancelled' : ''}${status === 'scheduled' ? ' all-appointments-page__card--scheduled' : ''}${status === 'scheduled' ? ' is-clickable' : ''}`}
-                onClick={status === 'scheduled' ? () => openAppointmentDetails(appointment) : undefined}
-                onKeyDown={status === 'scheduled' ? (event) => {
+                className={`all-appointments-page__card${isCompleted ? ' all-appointments-page__card--completed' : ''}${isCancelled ? ' all-appointments-page__card--cancelled' : ''}${status === 'scheduled' ? ' all-appointments-page__card--scheduled' : ''}${opensDetails ? ' is-clickable' : ''}`}
+                onClick={opensDetails ? () => openAppointmentDetails(appointment) : undefined}
+                onKeyDown={opensDetails ? (event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     openAppointmentDetails(appointment);
                   }
                 } : undefined}
-                role={status === 'scheduled' ? 'button' : undefined}
-                tabIndex={status === 'scheduled' ? 0 : undefined}
+                role={opensDetails ? 'button' : undefined}
+                tabIndex={opensDetails ? 0 : undefined}
               >
                 {cardContent}
               </article>

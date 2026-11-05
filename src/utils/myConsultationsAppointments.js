@@ -214,6 +214,24 @@ const parseConsultationStartMs = (dateStr, slotStr) => {
   return Number.isFinite(ms) ? ms : null;
 };
 
+const BLOOD_ACTION_CUTOFF_MS = 12 * 60 * 60 * 1000;
+
+/** Blood Cancel/Reschedule stay available until 12 hours before collection. */
+export const isBloodCollectionActionsClosed = (appointment, nowMs = Date.now()) => {
+  const category = String(appointment?.category || appointment?.appointmentType || '').trim().toLowerCase();
+  if (category !== 'blood' && category !== 'blood_test') {
+    return false;
+  }
+  const startMs = parseConsultationStartMs(
+    appointment?.apiDate || appointment?.date,
+    appointment?.apiSlot || appointment?.slot,
+  );
+  if (startMs === null) {
+    return false;
+  }
+  return nowMs >= startMs - BLOOD_ACTION_CUTOFF_MS;
+};
+
 const isConsultationSlotPast = (item, nowMs = Date.now()) => {
   const startMs = parseConsultationStartMs(item?.date, item?.slot);
   if (startMs === null) {

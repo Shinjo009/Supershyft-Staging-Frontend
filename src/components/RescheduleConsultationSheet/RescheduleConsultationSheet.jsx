@@ -340,8 +340,9 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
     if (!chosenSlot) {
       return 'Select a slot';
     }
-    return `${chosenDateLabel}  |  ${formatSlotRange(chosenSlot.apiSlot, chosenSlot.durationMinutes || slotDuration)}`;
-  }, [chosenSlot, chosenDateLabel, slotDuration]);
+    const rangeMinutes = bloodAppointment ? 60 : (chosenSlot.durationMinutes || slotDuration);
+    return `${chosenDateLabel}  |  ${formatSlotRange(chosenSlot.apiSlot, rangeMinutes)}`;
+  }, [bloodAppointment, chosenSlot, chosenDateLabel, slotDuration]);
 
   const handleConfirm = async () => {
     if (submitting || !chosenSlot || !selectedDate) {
@@ -499,7 +500,9 @@ const RescheduleConsultationSheet = ({ appointment, currentUserId = null, onClos
                 </span>
                 Preferred Time Slot
               </p>
-              {slotDuration ? (
+              {bloodAppointment ? (
+                <p className="reschedule-sheet__note">Collection window is of 1 hour</p>
+              ) : slotDuration ? (
                 <p className="reschedule-sheet__note">{`Each appointment is around ${slotDuration}-minutes`}</p>
               ) : null}
             </div>

@@ -2107,6 +2107,11 @@ const HomePage = ({
 
     if (noDataStage === 'camp_scheduled') {
       const isB2cScheduled = slotNorm.isB2c;
+      const bloodCollectionStart = parseSlotBoundaryDate(slotNorm.engagementDateRaw, slotNorm.slotStart);
+      const bloodActionsClosed = Boolean(
+        bloodCollectionStart
+        && Date.now() >= bloodCollectionStart.getTime() - (12 * 60 * 60 * 1000),
+      );
       const slotWindowTitle = isB2cScheduled
         ? formatB2cTestingWindowTitle(slotNorm)
         : [formatSlotTimeLabel(slotNorm.slotStart), formatSlotTimeLabel(slotNorm.slotEnd)]
@@ -2201,7 +2206,7 @@ const HomePage = ({
               rows={slotCardRows}
               statusText={isB2cScheduled ? 'Your Health Companion is on the way' : null}
               onReschedule={
-                isB2cScheduled && typeof onOpenAllAppointments === 'function'
+                isB2cScheduled && !bloodActionsClosed && typeof onOpenAllAppointments === 'function'
                   ? onOpenAllAppointments
                   : null
               }
