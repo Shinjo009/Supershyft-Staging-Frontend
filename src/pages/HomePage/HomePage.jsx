@@ -31,8 +31,6 @@ import { getMyUpcomingSlot } from '../../services/usersService';
 import {
   hasNutritionLogQuestionnaireDraft,
   hasFamilyHistoryQuestionnaireDraft,
-  peekNutritionLogQuestionnaireDraftCache,
-  peekFamilyHistoryQuestionnaireDraftCache,
   invalidateNutritionLogQuestionnaireDraftCache,
   invalidateFamilyHistoryQuestionnaireDraftCache,
   invalidateHealthQuestionnaireSubmittedCache,
@@ -699,7 +697,6 @@ const HomePage = ({
     () => ((forceScheduledPreview || forceSlotPassedPreview) ? 'ready' : 'idle'),
   );
   const [b2cSlotEnded, setB2cSlotEnded] = useState(() => Boolean(forceSlotPassedPreview));
-  const [isQuestionnaireCompleted, setIsQuestionnaireCompleted] = useState(false);
   /** POST /assessments/.../submit finalized — hide edit / complete questionnaire CTAs (B2B + B2C). */
   const [isQuestionnaireSubmitted, setIsQuestionnaireSubmitted] = useState(false);
   /** When camp B2B no-data UI needs nutrition-log draft check; false until that request finishes (avoids camp → analyzing flicker). */
@@ -778,8 +775,17 @@ const HomePage = ({
     }
   };
 
+  // Recurring reassessment: trust banner's Update flag (engagement-scoped).
+  // First-time B2B still requires an incomplete non-vitals section.
   const showHealthQuestionnaireCta = !isQuestionnaireSubmitted
-    && (!slotNorm.isB2b || b2bHasIncompleteNonVitals);
+    && (
+      showReassessmentUpdateCta
+      || !slotNorm.isB2b
+      || b2bHasIncompleteNonVitals
+    );
+  const healthAssessmentCtaLabel = (showReassessmentBanner || isReturningUserJourneyView)
+    ? 'Update Health Assessment'
+    : 'Complete your Health Assessment';
 
   const showHealthSpanScores = hasDisplayableHealthSpanScores(healthSpanScores);
 
@@ -886,8 +892,10 @@ const HomePage = ({
     }
 
     // Blood collected + Metsights assigned, but /upcoming-slot no longer returns yesterday's slot.
+    // Only treat the questionnaire as done when every section is finalized — partial drafts
+    // must keep the Complete Health Assessment CTA visible.
     if (metsightsCycleAssigned && !slotNorm.hasScheduledSlot) {
-      if (isQuestionnaireCompleted) {
+      if (isQuestionnaireSubmitted) {
         setNoDataStage('analyzing');
         return;
       }
@@ -902,7 +910,7 @@ const HomePage = ({
     const b2cFlowActive = slotNorm.isB2c || b2cSlotLapsedSession;
     if (b2cFlowActive) {
       if (b2cSlotEnded || b2cSlotLapsedSession) {
-        if (isQuestionnaireCompleted) {
+        if (isQuestionnaireSubmitted) {
           setNoDataStage('analyzing');
           return;
         }
@@ -914,7 +922,7 @@ const HomePage = ({
     // B2B: assigned collection window ended — prompt walk-in at Collection Cabin.
     if (scheduledSlotEnded && slotNorm.isB2b) {
       try {
-        if (isQuestionnaireCompleted) {
+        if (isQuestionnaireSubmitted) {
           setNoDataStage('analyzing');
           return;
         }
@@ -930,7 +938,7 @@ const HomePage = ({
     }
 
     try {
-      if (isQuestionnaireCompleted) {
+      if (isQuestionnaireSubmitted) {
         setNoDataStage('analyzing');
         return;
       }
@@ -947,7 +955,7 @@ const HomePage = ({
     upcomingSlotStatus,
     campFlowActive,
     isB2bCampNoDataGateResolved,
-    isQuestionnaireCompleted,
+    isQuestionnaireSubmitted,
     forceRefreshFromProfile,
     forceScheduledPreview,
     forceSlotPassedPreview,
@@ -1000,23 +1008,21 @@ const HomePage = ({
   }, [slotNorm, b2cSlotLapsedSession, forceSlotPassedPreview, forceScheduledPreview]);
 
   useEffect(() => {
-    if (isQuestionnaireCompleted) {
+    if (isQuestionnaireSubmitted) {
       clearB2cSlotLapsedInSession();
     }
-  }, [isQuestionnaireCompleted]);
+  }, [isQuestionnaireSubmitted]);
 
   useEffect(() => {
     let cancelled = false;
 
     if (!showJourneyScreens) {
-      setIsQuestionnaireCompleted(false);
       setIsB2bCampNoDataGateResolved(true);
       return undefined;
     }
 
     const needsQuestionnaireGate = campFlowActive || metsightsCycleAssigned;
     if (!needsQuestionnaireGate || upcomingSlotStatus !== 'ready') {
-      setIsQuestionnaireCompleted(false);
       setIsB2bCampNoDataGateResolved(true);
       return undefined;
     }
@@ -1035,40 +1041,30 @@ const HomePage = ({
 
     // After questionnaire submit, parent sets `forceRefreshFromProfile` — do not use stale
     // peek caches; re-fetch so the camp home can switch to “questionnaire submitted”.
-    const nutritionCached = forceRefreshFromProfile ? null : peekNutritionLogQuestionnaireDraftCache();
-    const familyCached = forceRefreshFromProfile ? null : peekFamilyHistoryQuestionnaireDraftCache();
-    if (nutritionCached !== null && familyCached !== null) {
-      if (!cancelled) {
-        setIsQuestionnaireCompleted(Boolean(nutritionCached || familyCached));
-        setIsB2bCampNoDataGateResolved(true);
-      }
-      return undefined;
-    }
-
     const submittedCached = submittedCheckOptions.forceRefresh
       ? null
       : peekHealthQuestionnaireSubmittedCache();
     if (submittedCached !== null && !cancelled) {
       setIsQuestionnaireSubmitted(Boolean(submittedCached));
+      setIsB2bCampNoDataGateResolved(true);
+    } else {
+      setIsB2bCampNoDataGateResolved(false);
     }
-
-    setIsB2bCampNoDataGateResolved(false);
 
     (async () => {
       try {
         const fr = Boolean(forceRefreshFromProfile);
-        const [hasNutritionDraft, hasFamilyDraft, hasSubmitted] = await Promise.all([
+        // Warm draft caches for later navigation; stage routing uses finalized submit only.
+        const [, , hasSubmitted] = await Promise.all([
           hasNutritionLogQuestionnaireDraft({ forceRefresh: fr }),
           hasFamilyHistoryQuestionnaireDraft({ forceRefresh: fr }),
           hasSubmittedHealthQuestionnaire(submittedCheckOptions),
         ]);
         if (!cancelled) {
-          setIsQuestionnaireCompleted(Boolean(hasNutritionDraft || hasFamilyDraft));
           setIsQuestionnaireSubmitted(Boolean(hasSubmitted));
         }
       } catch {
         if (!cancelled) {
-          setIsQuestionnaireCompleted(false);
           setIsQuestionnaireSubmitted(false);
         }
       } finally {
@@ -2045,7 +2041,7 @@ const HomePage = ({
           {showHealthQuestionnaireCta ? (
             <div className="home-page-b2b__cta-wrap">
               <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                Complete your Health Assessment
+                {healthAssessmentCtaLabel}
               </button>
             </div>
           ) : null}
@@ -2056,11 +2052,10 @@ const HomePage = ({
     }
 
     if (noDataStage === 'analyzing' || noDataStage === 'analyzing_questionnaire_pending') {
-      const timelineItems = noDataStage === 'analyzing_questionnaire_pending'
+      const timelineItems = noDataStage === 'analyzing_questionnaire_pending' || !isQuestionnaireSubmitted
         ? analyzingQuestionnairePendingTimeline
         : analyzingTimelineItems;
-      const showQuestionnaireCta = noDataStage === 'analyzing_questionnaire_pending'
-        && showHealthQuestionnaireCta;
+      const showQuestionnaireCta = showHealthQuestionnaireCta;
 
       return (
         <div className="home-page home-page--no-data-analyzing">
@@ -2095,7 +2090,7 @@ const HomePage = ({
           {showQuestionnaireCta ? (
             <div className="home-page-b2b__cta-wrap">
               <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                Complete your Health Assessment
+                {healthAssessmentCtaLabel}
               </button>
             </div>
           ) : null}
@@ -2218,7 +2213,7 @@ const HomePage = ({
           {showCampQuestionnaireCta ? (
             <div className="home-page-b2b__cta-wrap home-page-b2b__cta-wrap--camp">
               <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                Complete your Health Assessment
+                {healthAssessmentCtaLabel}
               </button>
             </div>
           ) : null}
@@ -2305,7 +2300,7 @@ const HomePage = ({
           {showCampQuestionnaireCta ? (
             <div className="home-page-b2b__cta-wrap home-page-b2b__cta-wrap--camp">
               <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                Complete your Health Assessment
+                {healthAssessmentCtaLabel}
               </button>
             </div>
           ) : null}
@@ -2319,7 +2314,7 @@ const HomePage = ({
   }
 
   return (
-    <div className={`home-page${showReassessmentBanner && slotNorm.hasScheduledSlot ? ' home-page--reassessment-banner' : ''}${showReassessmentBanner && slotNorm.hasScheduledSlot && showReassessmentUpdateCta && showHealthQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''}`}>
+    <div className={`home-page${showReassessmentBanner && slotNorm.hasScheduledSlot ? ' home-page--reassessment-banner' : ''}${showReassessmentBanner && slotNorm.hasScheduledSlot && showReassessmentUpdateCta && !isQuestionnaireSubmitted ? ' home-page--reassessment-banner-tall' : ''}`}>
       {isDownloadMenuOpen ? (
         <button
           type="button"
@@ -2407,7 +2402,7 @@ const HomePage = ({
       <HomeReassessmentBottomSheet
         visible={showReassessmentBanner && slotNorm.hasScheduledSlot && !isReturningUserJourneyView}
         collectionDateLabel={formatBloodCollectionDateLabel(slotNorm.engagementDateRaw)}
-        showUpdateAssessment={showReassessmentUpdateCta && showHealthQuestionnaireCta}
+        showUpdateAssessment={showReassessmentUpdateCta && !isQuestionnaireSubmitted}
         onUpdateAssessment={openB2bQuestionnaire}
         onViewDetails={openReturningUserJourneyView}
       />

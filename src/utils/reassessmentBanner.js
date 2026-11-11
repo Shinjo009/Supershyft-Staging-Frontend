@@ -37,7 +37,12 @@ export async function loadReassessmentBannerState({
       return { shouldShow: false, showUpdateCta: false };
     }
 
-    const questionnaireSubmitted = await hasSubmittedHealthQuestionnaire();
+    // Scope to the new reassessment engagement so a prior completed cycle
+    // (or its 90s cache) cannot hide Update Health Assessment.
+    const latestEngagementId = Number(resolved.latestEngagementId) || 0;
+    const questionnaireSubmitted = await hasSubmittedHealthQuestionnaire({
+      engagementId: latestEngagementId > 0 ? latestEngagementId : undefined,
+    });
     const gapQuestionnaireComplete = await isFitprintGapQuestionnaireFullyComplete(
       resolved.latestBasicProAssessmentId,
     );
