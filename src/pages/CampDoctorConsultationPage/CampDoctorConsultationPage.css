@@ -1,3 +1,8 @@
+/* Hide complimentary doctor CTA until the health questionnaire is completed. */
+body.ss-reassessment-update-open .camp-doctor-consult {
+  display: none !important;
+}
+
 .camp-doctor-reminder {
   position: fixed;
   left: 50%;

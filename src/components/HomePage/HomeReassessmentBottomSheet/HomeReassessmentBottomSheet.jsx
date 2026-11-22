@@ -39,20 +39,38 @@ const InfoIcon = () => (
  * Bottom sheet for returning users on a new assessment cycle.
  * Scenario 1 (questionnaire done): blood-collection row only.
  * Scenario 2 (questionnaire pending): blood-collection row + Update Health Assessment + info toggle.
+ * Scenario 3 (slot lapsed / sample collected, questionnaire pending): Update CTA without a scheduled slot.
  */
 const HomeReassessmentBottomSheet = ({
   visible,
   collectionDateLabel = '',
+  collectionComplete = false,
+  showBloodCollectionRow = true,
   showUpdateAssessment = false,
   onUpdateAssessment,
   onViewDetails,
 }) => {
   const [infoExpanded, setInfoExpanded] = useState(false);
+  const showViewDetails = Boolean(onViewDetails) && !collectionComplete;
 
   useEffect(() => {
     if (!visible || !showUpdateAssessment) {
       setInfoExpanded(false);
     }
+  }, [visible, showUpdateAssessment]);
+
+  useEffect(() => {
+    if (!visible || typeof document === 'undefined') {
+      return undefined;
+    }
+    document.body.classList.add('ss-reassessment-sheet-open');
+    if (showUpdateAssessment) {
+      document.body.classList.add('ss-reassessment-update-open');
+    }
+    return () => {
+      document.body.classList.remove('ss-reassessment-sheet-open');
+      document.body.classList.remove('ss-reassessment-update-open');
+    };
   }, [visible, showUpdateAssessment]);
 
   if (!visible) {
@@ -61,31 +79,37 @@ const HomeReassessmentBottomSheet = ({
 
   return (
     <div
-      className={`home-reassessment-sheet${showUpdateAssessment ? ' home-reassessment-sheet--with-update' : ''}${infoExpanded ? ' home-reassessment-sheet--expanded' : ''}`}
+      className={`home-reassessment-sheet${showUpdateAssessment ? ' home-reassessment-sheet--with-update' : ''}${infoExpanded ? ' home-reassessment-sheet--expanded' : ''}${!showBloodCollectionRow ? ' home-reassessment-sheet--update-only' : ''}`}
       role="region"
       aria-label="Blood collection and health assessment"
     >
-      <div className="home-reassessment-sheet__blood-row">
-        <div className="home-reassessment-sheet__blood-main">
-          <div className="home-reassessment-sheet__vial" aria-hidden="true">
-            <BloodVialIcon />
+      {showBloodCollectionRow ? (
+        <div className="home-reassessment-sheet__blood-row">
+          <div className="home-reassessment-sheet__blood-main">
+            <div className="home-reassessment-sheet__vial" aria-hidden="true">
+              <BloodVialIcon />
+            </div>
+            <div className="home-reassessment-sheet__blood-copy">
+              <p className="home-reassessment-sheet__blood-title">
+                {collectionComplete ? 'Sample Collected' : 'Blood Collection Scheduled'}
+              </p>
+              {!collectionComplete && collectionDateLabel ? (
+                <p className="home-reassessment-sheet__blood-date">{collectionDateLabel}</p>
+              ) : null}
+            </div>
           </div>
-          <div className="home-reassessment-sheet__blood-copy">
-            <p className="home-reassessment-sheet__blood-title">Blood Collection Scheduled</p>
-            {collectionDateLabel ? (
-              <p className="home-reassessment-sheet__blood-date">{collectionDateLabel}</p>
-            ) : null}
-          </div>
+          {showViewDetails ? (
+            <button
+              type="button"
+              className="home-reassessment-sheet__view-details"
+              onClick={() => onViewDetails?.()}
+            >
+              <span>View Details</span>
+              <ChevronRightIcon />
+            </button>
+          ) : null}
         </div>
-        <button
-          type="button"
-          className="home-reassessment-sheet__view-details"
-          onClick={() => onViewDetails?.()}
-        >
-          <span>View Details</span>
-          <ChevronRightIcon />
-        </button>
-      </div>
+      ) : null}
 
       {showUpdateAssessment ? (
         <>

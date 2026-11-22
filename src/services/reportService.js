@@ -1062,8 +1062,26 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
     reportEngagementId = resolveEngagementIdFromAssessmentId(rows, reportId);
   }
 
+  const reportRow = Number.isFinite(reportId) && reportId > 0
+    ? rows.find((row) => Number(extractAssessmentIdFromRow(row)) === reportId)
+    : null;
+
+  // latestAssessmentId / overview anchors often track the newest open cycle, not the
+  // prior completed report. Prefer a previous engagement for reassessment prompting.
   if (!reportEngagementId) {
     reportEngagementId = resolvePriorReportEngagementId(rows, latestEngagementId);
+  } else if (reportEngagementId === latestEngagementId) {
+    const prior = resolvePriorReportEngagementId(rows, latestEngagementId);
+    if (prior) {
+      const reportIsDistinctCompletedInstance = Number.isFinite(reportId)
+        && reportId > 0
+        && reportId !== latestBasicProAssessmentId
+        && reportRow
+        && !isActiveIncompleteAssessmentRow(reportRow);
+      if (!reportIsDistinctCompletedInstance) {
+        reportEngagementId = prior;
+      }
+    }
   }
 
   if (!reportEngagementId) {

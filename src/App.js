@@ -39,6 +39,7 @@ import {
   hasFamilyHistoryQuestionnaireDraft,
   markFitprintGapQuestionnaireSubmitted,
   hasFinalizedHealthQuestionnaireForEngagement,
+  hasSubmittedHealthQuestionnaire,
   invalidateHealthQuestionnaireSubmittedCache,
 } from './services/questionnaireService';
 import { setPackageOnboardingEligible } from './utils/packageRecommendationStorage';
@@ -1490,7 +1491,12 @@ function App() {
 
         const popupUserId = selectedAccountId ?? currentUserId;
         const optedOut = hasOptedOutOfConsultationPopup(popupUserId, result.engagementId);
-        const shouldShow = Boolean(result.shouldShow) && !optedOut;
+        const questionnaireDone = await hasSubmittedHealthQuestionnaire({
+          forceRefresh: Boolean(forceHomeApiRefresh),
+          engagementId: Number(result.engagementId) || undefined,
+        }).catch(() => false);
+        // Complimentary doctor booking waits until health questionnaire is finished.
+        const shouldShow = Boolean(result.shouldShow) && !optedOut && Boolean(questionnaireDone);
 
         setShowCampDoctorConsultation(shouldShow);
         if (shouldShow) {

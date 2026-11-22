@@ -2313,8 +2313,15 @@ const HomePage = ({
     return null;
   }
 
+  const showReassessmentUpdateNeeded = showReassessmentUpdateCta && !isQuestionnaireSubmitted;
+  // Keep Update Health Assessment after the blood slot has lapsed / sample is collected.
+  const showReassessmentSheet = showReassessmentBanner
+    && !isReturningUserJourneyView
+    && (slotNorm.hasScheduledSlot || showReassessmentUpdateNeeded);
+  const reassessmentCollectionComplete = showReassessmentSheet && !slotNorm.hasScheduledSlot;
+
   return (
-    <div className={`home-page${showReassessmentBanner && slotNorm.hasScheduledSlot ? ' home-page--reassessment-banner' : ''}${showReassessmentBanner && slotNorm.hasScheduledSlot && showReassessmentUpdateCta && !isQuestionnaireSubmitted ? ' home-page--reassessment-banner-tall' : ''}`}>
+    <div className={`home-page${showReassessmentSheet ? ' home-page--reassessment-banner' : ''}${showReassessmentSheet && showReassessmentUpdateNeeded ? ' home-page--reassessment-banner-tall' : ''}`}>
       {isDownloadMenuOpen ? (
         <button
           type="button"
@@ -2400,11 +2407,13 @@ const HomePage = ({
       </button>
 
       <HomeReassessmentBottomSheet
-        visible={showReassessmentBanner && slotNorm.hasScheduledSlot && !isReturningUserJourneyView}
+        visible={showReassessmentSheet}
         collectionDateLabel={formatBloodCollectionDateLabel(slotNorm.engagementDateRaw)}
-        showUpdateAssessment={showReassessmentUpdateCta && !isQuestionnaireSubmitted}
+        collectionComplete={reassessmentCollectionComplete}
+        showBloodCollectionRow={slotNorm.hasScheduledSlot || showReassessmentUpdateNeeded}
+        showUpdateAssessment={showReassessmentUpdateNeeded}
         onUpdateAssessment={openB2bQuestionnaire}
-        onViewDetails={openReturningUserJourneyView}
+        onViewDetails={slotNorm.hasScheduledSlot ? openReturningUserJourneyView : undefined}
       />
 
       <NavBar defaultActive="home" onNavigate={handleNavigate} />
