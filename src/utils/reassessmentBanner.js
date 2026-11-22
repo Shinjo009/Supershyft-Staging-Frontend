@@ -21,6 +21,7 @@ export async function loadReassessmentBannerState({
   reportAssessmentId = null,
   reportEngagementId = null,
   isB2b = false,
+  hasStableOverviewData = false,
 } = {}) {
   try {
     const rows = await peekMyAssessmentsRowsCached(ttlMs);
@@ -31,6 +32,7 @@ export async function loadReassessmentBannerState({
     const resolved = resolveReassessmentPromptFromRows(rows, {
       reportAssessmentId: reportId,
       reportEngagementId: reportEng,
+      hasStableOverviewData,
     });
 
     if (!resolved.shouldPrompt || !resolved.latestBasicProAssessmentId) {

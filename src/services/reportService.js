@@ -1028,10 +1028,13 @@ const resolvePriorReportEngagementId = (rows, latestEngagementId) => {
 
 /**
  * User has an older report visible but a newer Basic/Pro + FitPrint cycle still needs questionnaire.
+ * When /assessments/me only lists the new open cycle (prior engagement missing) but home already
+ * shows stable overview/report data, still prompt so Update Health Assessment can appear.
  */
 export const resolveReassessmentPromptFromRows = (rawRows, {
   reportAssessmentId = null,
   reportEngagementId: explicitReportEngagementId = null,
+  hasStableOverviewData = false,
 } = {}) => {
   const rows = sortAssessmentRowsLatestFirst(Array.isArray(rawRows) ? rawRows : []);
 
@@ -1055,6 +1058,11 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
     return { shouldPrompt: false };
   }
 
+  const hasOpenAssessmentOnLatestEngagement = rows.some((row) => (
+    String(extractEngagementIdFromRow(row) || '').trim() === latestEngagementId
+    && isActiveIncompleteAssessmentRow(row)
+  ));
+
   const reportId = Number(reportAssessmentId);
   let reportEngagementId = String(explicitReportEngagementId || '').trim();
 
@@ -1066,47 +1074,45 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
     ? rows.find((row) => Number(extractAssessmentIdFromRow(row)) === reportId)
     : null;
 
+  const priorReportEngagementId = resolvePriorReportEngagementId(rows, latestEngagementId);
+
   // latestAssessmentId / overview anchors often track the newest open cycle, not the
   // prior completed report. Prefer a previous engagement for reassessment prompting.
   if (!reportEngagementId) {
-    reportEngagementId = resolvePriorReportEngagementId(rows, latestEngagementId);
-  } else if (reportEngagementId === latestEngagementId) {
-    const prior = resolvePriorReportEngagementId(rows, latestEngagementId);
-    if (prior) {
-      const reportIsDistinctCompletedInstance = Number.isFinite(reportId)
-        && reportId > 0
-        && reportId !== latestBasicProAssessmentId
-        && reportRow
-        && !isActiveIncompleteAssessmentRow(reportRow);
-      if (!reportIsDistinctCompletedInstance) {
-        reportEngagementId = prior;
-      }
+    reportEngagementId = priorReportEngagementId;
+  } else if (reportEngagementId === latestEngagementId && priorReportEngagementId) {
+    const reportIsDistinctCompletedInstance = Number.isFinite(reportId)
+      && reportId > 0
+      && reportId !== latestBasicProAssessmentId
+      && reportRow
+      && !isActiveIncompleteAssessmentRow(reportRow);
+    if (!reportIsDistinctCompletedInstance) {
+      reportEngagementId = priorReportEngagementId;
     }
   }
 
-  if (!reportEngagementId) {
-    return { shouldPrompt: false };
-  }
-
-  const isDifferentEngagement = reportEngagementId !== latestEngagementId;
-  const isNewInstanceSameEngagement = !isDifferentEngagement
+  const isDifferentEngagement = Boolean(reportEngagementId)
+    && reportEngagementId !== latestEngagementId;
+  const isNewInstanceSameEngagement = Boolean(reportEngagementId)
+    && !isDifferentEngagement
     && Number.isFinite(reportId) && reportId > 0
     && reportId !== latestBasicProAssessmentId;
 
-  if (!isDifferentEngagement && !isNewInstanceSameEngagement) {
+  // Returning user with reports on home + open new cycle, but /assessments/me has no
+  // older engagement (anchor points at the same incomplete Essentials/Pro instance).
+  const overviewOpenCycleWithoutPrior = hasStableOverviewData
+    && hasOpenAssessmentOnLatestEngagement
+    && !priorReportEngagementId;
+
+  if (!isDifferentEngagement && !isNewInstanceSameEngagement && !overviewOpenCycleWithoutPrior) {
     return { shouldPrompt: false };
   }
-
-  const hasOpenAssessmentOnLatestEngagement = rows.some((row) => (
-    String(extractEngagementIdFromRow(row) || '').trim() === latestEngagementId
-    && isActiveIncompleteAssessmentRow(row)
-  ));
 
   return {
     shouldPrompt: true,
     latestEngagementId,
     latestBasicProAssessmentId,
-    reportEngagementId,
+    reportEngagementId: reportEngagementId || latestEngagementId,
     reportAssessmentId: Number.isFinite(reportId) && reportId > 0 ? reportId : null,
     hasOpenAssessmentOnLatestEngagement,
   };

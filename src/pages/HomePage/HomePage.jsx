@@ -1209,6 +1209,7 @@ const HomePage = ({
         reportAssessmentId: overviewAnchorAssessmentId,
         reportEngagementId: overviewAnchorEngagementId,
         isB2b: slotNorm.isB2b,
+        hasStableOverviewData: true,
       });
       if (!cancelled) {
         setShowReassessmentBanner(Boolean(state.shouldShow));
