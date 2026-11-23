@@ -51,6 +51,7 @@ import {
   peekMyAssessmentsRowsCached,
   resolveEngagementIdFromAssessmentId,
 } from './services/reportService';
+import { buildHomeBloodMarkersFromBloodParametersResponse } from './components/HomePage/RiskAnalysisSection';
 import {
   saveAuthTokens,
   getRefreshToken,
@@ -1428,12 +1429,23 @@ function App() {
       };
     };
 
+    const bloodMarkersPromise = fetchLatestAssessmentReport(
+      (assessmentId) => `/reports/${assessmentId}/blood-parameters`,
+    )
+      .then(({ assessmentId, response }) => (
+        buildHomeBloodMarkersFromBloodParametersResponse(response, assessmentId)
+      ))
+      .catch(() => []);
+
     try {
-      const { assessmentId, response } = await fetchLatestAssessmentReport(
-        (assessmentId) => `/reports/${assessmentId}/overview`
-      );
+      // Overview + blood markers + FitPrint load together so home paints as one unit.
+      const [overviewResult, homeBloodMarkers, fitprintExtras] = await Promise.all([
+        fetchLatestAssessmentReport((assessmentId) => `/reports/${assessmentId}/overview`),
+        bloodMarkersPromise,
+        fitprintPreloadPromise,
+      ]);
+      const { assessmentId, response } = overviewResult;
       const overview = resolveOverviewPayload(response);
-      const fitprintExtras = await fitprintPreloadPromise;
       const healthSpanScores = resolveHealthSpanScoresForPreload(fitprintExtras);
       const assessmentRows = await peekMyAssessmentsRowsCached(0).catch(() => []);
       const anchorEngagementId = resolveEngagementIdFromAssessmentId(assessmentRows, assessmentId);
@@ -1443,6 +1455,7 @@ function App() {
           metabolicAgeValue: formatMetabolicAgeDisplay(overview?.metabolic_age),
           positiveWinsData: resolvePositiveWinsPayload(overview),
           riskAnalysisData: Array.isArray(overview?.risk_analysis) ? overview.risk_analysis : [],
+          homeBloodMarkers: Array.isArray(homeBloodMarkers) ? homeBloodMarkers : [],
           healthSpanScores,
           anchorAssessmentId: Number(assessmentId) > 0 ? Number(assessmentId) : null,
           anchorEngagementId: anchorEngagementId || null,
@@ -1459,9 +1472,15 @@ function App() {
       }
 
       if (cachedOverview && hasRenderableOverviewData(cachedOverview)) {
+        const mergedCache = mergeHomeOverviewSnapshots(cachedOverview, {
+          ...cachedOverview,
+          homeBloodMarkers: Array.isArray(homeBloodMarkers) && homeBloodMarkers.length > 0
+            ? homeBloodMarkers
+            : cachedOverview.homeBloodMarkers,
+        }) || cachedOverview;
         setPreloadedHomeData(mergePreloadedHomePayload({
           [HOME_PRELOAD_COMPLETE_KEY]: true,
-          ...cachedOverview,
+          ...mergedCache,
           healthSpanScores,
         }, healthSpanScores, fitprintExtras));
         return true;
@@ -1469,23 +1488,34 @@ function App() {
 
       setPreloadedHomeData(mergePreloadedHomePayload({
         ...createEmptyPreloadedHome(),
+        homeBloodMarkers: Array.isArray(homeBloodMarkers) ? homeBloodMarkers : [],
         healthSpanScores,
       }, healthSpanScores, fitprintExtras));
       return false;
     } catch (err) {
       console.error('Failed to preload home screen data:', err);
-      const fitprintExtras = await fitprintPreloadPromise;
+      const [fitprintExtras, homeBloodMarkers] = await Promise.all([
+        fitprintPreloadPromise,
+        bloodMarkersPromise.catch(() => []),
+      ]);
       const healthSpanScores = resolveHealthSpanScoresForPreload(fitprintExtras);
       if (cachedOverview && hasRenderableOverviewData(cachedOverview)) {
+        const mergedCache = mergeHomeOverviewSnapshots(cachedOverview, {
+          ...cachedOverview,
+          homeBloodMarkers: Array.isArray(homeBloodMarkers) && homeBloodMarkers.length > 0
+            ? homeBloodMarkers
+            : cachedOverview.homeBloodMarkers,
+        }) || cachedOverview;
         setPreloadedHomeData(mergePreloadedHomePayload({
           [HOME_PRELOAD_COMPLETE_KEY]: true,
-          ...cachedOverview,
+          ...mergedCache,
           healthSpanScores,
         }, healthSpanScores, fitprintExtras));
         return true;
       }
       setPreloadedHomeData(mergePreloadedHomePayload({
         ...createEmptyPreloadedHome(),
+        homeBloodMarkers: Array.isArray(homeBloodMarkers) ? homeBloodMarkers : [],
         healthSpanScores,
       }, healthSpanScores, fitprintExtras));
       return false;

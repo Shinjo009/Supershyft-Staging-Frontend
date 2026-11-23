@@ -44,6 +44,7 @@ import {
 import {
   formatMetabolicAgeDisplay,
   hasRenderableOverviewData,
+  mergeHomeBloodMarkers,
   mergeHomeOverviewSnapshots,
   HOME_PRELOAD_COMPLETE_KEY,
 } from '../../utils/homeOverviewPreload';
@@ -652,6 +653,7 @@ const HomePage = ({
     metabolicAgeValue: formatMetabolicAgeDisplay(preloadedData?.metabolicAgeValue),
     positiveWinsData: preloadedData?.positiveWinsData || null,
     riskAnalysisData: Array.isArray(preloadedData?.riskAnalysisData) ? preloadedData.riskAnalysisData : [],
+    homeBloodMarkers: Array.isArray(preloadedData?.homeBloodMarkers) ? preloadedData.homeBloodMarkers : [],
     anchorAssessmentId: preloadedData?.anchorAssessmentId ?? null,
     anchorEngagementId: preloadedData?.anchorEngagementId ?? null,
   });
@@ -716,8 +718,13 @@ const HomePage = ({
   /** When camp B2B no-data UI needs nutrition-log draft check; false until that request finishes (avoids camp → analyzing flicker). */
   const [isB2bCampNoDataGateResolved, setIsB2bCampNoDataGateResolved] = useState(true);
   const [hasStableOverviewData, setHasStableOverviewData] = useState(() => hasRenderableOverviewData(preloadedData));
-  /** null = overview pipeline has not returned blood markers yet; array = rows for RiskAnalysisSection (avoids a second request + idle delay). */
-  const [homeBloodMarkersForSection, setHomeBloodMarkersForSection] = useState(null);
+  /** null = not ready yet; array = rows for RiskAnalysisSection (from preload / same paint as overview). */
+  const [homeBloodMarkersForSection, setHomeBloodMarkersForSection] = useState(() => (
+    Array.isArray(preloadedData?.homeBloodMarkers) ? preloadedData.homeBloodMarkers : null
+  ));
+  const lastGoodBloodMarkersRef = useRef(
+    Array.isArray(preloadedData?.homeBloodMarkers) ? preloadedData.homeBloodMarkers : [],
+  );
   const [reportAllergySummary, setReportAllergySummary] = useState(null);
   const [reportCancerHome, setReportCancerHome] = useState(null);
 
@@ -1336,6 +1343,17 @@ const HomePage = ({
     };
   }, [metabolicAgeValue, userAge, metabolicAgeDetail]);
 
+  const commitBloodMarkers = useCallback((incoming) => {
+    const merged = mergeHomeBloodMarkers(lastGoodBloodMarkersRef.current, incoming);
+    if (Array.isArray(incoming) && incoming.length > 0) {
+      lastGoodBloodMarkersRef.current = incoming;
+    } else if (Array.isArray(merged) && merged.length > 0) {
+      lastGoodBloodMarkersRef.current = merged;
+    }
+    setHomeBloodMarkersForSection(Array.isArray(merged) ? merged : []);
+    return merged;
+  }, []);
+
   const commitOverviewSnapshot = useCallback((incoming) => {
     const merged = mergeHomeOverviewSnapshots(lastGoodOverviewRef.current, incoming) || incoming;
     if (hasRenderableOverviewData(merged)) {
@@ -1343,6 +1361,9 @@ const HomePage = ({
         metabolicAgeValue: formatMetabolicAgeDisplay(merged.metabolicAgeValue),
         positiveWinsData: merged.positiveWinsData ?? null,
         riskAnalysisData: Array.isArray(merged.riskAnalysisData) ? merged.riskAnalysisData : [],
+        homeBloodMarkers: Array.isArray(merged.homeBloodMarkers)
+          ? merged.homeBloodMarkers
+          : lastGoodOverviewRef.current.homeBloodMarkers,
         anchorAssessmentId: merged.anchorAssessmentId ?? null,
         anchorEngagementId: merged.anchorEngagementId ?? null,
       };
@@ -1351,6 +1372,9 @@ const HomePage = ({
     setMetabolicAgeValue(formatMetabolicAgeDisplay(merged.metabolicAgeValue));
     setPositiveWinsData(merged.positiveWinsData ?? null);
     setRiskAnalysisData(Array.isArray(merged.riskAnalysisData) ? merged.riskAnalysisData : []);
+    if (Array.isArray(incoming?.homeBloodMarkers) || Array.isArray(merged.homeBloodMarkers)) {
+      commitBloodMarkers(merged.homeBloodMarkers);
+    }
     if (merged.anchorAssessmentId) {
       setOverviewAnchorAssessmentId(merged.anchorAssessmentId);
     }
@@ -1358,7 +1382,7 @@ const HomePage = ({
       setOverviewAnchorEngagementId(merged.anchorEngagementId);
     }
     return merged;
-  }, []);
+  }, [commitBloodMarkers]);
 
   const applyPreloadedSnapshot = useCallback((data) => {
     if (!data?.[HOME_PRELOAD_COMPLETE_KEY]) {
@@ -1369,6 +1393,7 @@ const HomePage = ({
       metabolicAgeValue: data.metabolicAgeValue,
       positiveWinsData: data.positiveWinsData || null,
       riskAnalysisData: Array.isArray(data.riskAnalysisData) ? data.riskAnalysisData : [],
+      homeBloodMarkers: Array.isArray(data.homeBloodMarkers) ? data.homeBloodMarkers : [],
       anchorAssessmentId: data.anchorAssessmentId ?? null,
       anchorEngagementId: data.anchorEngagementId ?? null,
     });
@@ -1482,8 +1507,12 @@ const HomePage = ({
       }
     };
 
-    const applyFetchedOverview = (parsed) => {
-      const merged = commitOverviewSnapshot(parsed);
+    const applyFetchedOverview = (parsed, markers) => {
+      const merged = commitOverviewSnapshot({
+        ...parsed,
+        homeBloodMarkers: Array.isArray(markers) ? markers : parsed?.homeBloodMarkers,
+      });
+      commitBloodMarkers(markers);
       const renderable = hasRenderableOverviewData(merged);
       setIsNoDataHome(!renderable);
       setHasStableOverviewData(renderable);
@@ -1506,30 +1535,33 @@ const HomePage = ({
       return renderable;
     };
 
+    const fetchOverviewAndBloodMarkers = async (ttlMs) => {
+      const [parsedPrimary, markers] = await Promise.all([
+        fetchOverviewParsed(ttlMs),
+        startBloodMarkersFetch(ttlMs),
+      ]);
+      let parsed = parsedPrimary;
+      if (!parsed) {
+        parsed = await fetchOverviewParsed(0);
+      }
+      return { parsed, markers };
+    };
+
     const loadOverviewData = async () => {
       const paintFromCache = hasStableOverviewData && !forceRefreshFromProfile;
 
       if (paintFromCache) {
         setIsOverviewResolved(true);
         try {
-          const bloodPromise = startBloodMarkersFetch(45000);
-          let parsed = await fetchOverviewParsed(45000);
-          if (!parsed) {
-            parsed = await fetchOverviewParsed(0);
-          }
+          const { parsed, markers } = await fetchOverviewAndBloodMarkers(45000);
           if (!isActive) {
             return;
           }
           if (!parsed) {
-            setHomeBloodMarkersForSection([]);
+            commitBloodMarkers(markers);
             return;
           }
-          applyFetchedOverview(parsed);
-          void bloodPromise.then((markers) => {
-            if (isActive) {
-              setHomeBloodMarkersForSection(markers);
-            }
-          });
+          applyFetchedOverview(parsed, markers);
         } catch {
           /* keep showing preloaded / last-good overview */
         }
@@ -1538,17 +1570,11 @@ const HomePage = ({
 
       try {
         const primaryTtl = forceRefreshFromProfile ? 0 : 45000;
-        const bloodPromise = startBloodMarkersFetch(primaryTtl);
+        const { parsed, markers } = await fetchOverviewAndBloodMarkers(primaryTtl);
 
-        let parsed = await fetchOverviewParsed(primaryTtl);
-        if (!parsed) {
-          parsed = await fetchOverviewParsed(0);
-        }
-
-        let committedB2c = false;
         if (isActive) {
           if (parsed) {
-            committedB2c = applyFetchedOverview(parsed);
+            applyFetchedOverview(parsed, markers);
           } else if (!hasStableOverviewData) {
             setMetabolicAgeValue('-');
             setPositiveWinsData(null);
@@ -1556,15 +1582,11 @@ const HomePage = ({
             setHomeBloodMarkersForSection([]);
             setIsNoDataHome(true);
             setNoDataStage('welcome');
+          } else {
+            commitBloodMarkers(markers);
           }
           setIsOverviewResolved(true);
         }
-
-        void bloodPromise.then((markers) => {
-          if (isActive && committedB2c) {
-            setHomeBloodMarkersForSection(markers);
-          }
-        });
       } catch {
         if (isActive) {
           if (!hasStableOverviewData) {
@@ -1586,6 +1608,7 @@ const HomePage = ({
       isActive = false;
     };
   }, [
+    commitBloodMarkers,
     commitOverviewSnapshot,
     forceRefreshFromProfile,
     forceScheduledPreview,

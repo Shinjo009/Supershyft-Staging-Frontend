@@ -78,8 +78,22 @@ export function hasRenderableOverviewData(data) {
     || hasMeaningfulRiskAnalysis(data?.riskAnalysisData);
 }
 
+/** Keep last-good home blood-marker cards when a refresh returns empty. */
+export function mergeHomeBloodMarkers(previous, incoming) {
+  const next = Array.isArray(incoming) ? incoming : null;
+  const prev = Array.isArray(previous) ? previous : null;
+  if (next && next.length > 0) {
+    return next;
+  }
+  if (prev && prev.length > 0) {
+    return prev;
+  }
+  return next || prev || [];
+}
+
 /**
- * Keep last-good Bio Age / Risk / Wins when a newer incomplete cycle returns 0 / empty.
+ * Keep last-good Bio Age / Risk / Wins / blood markers when a newer incomplete
+ * cycle returns 0 / empty.
  */
 export function mergeHomeOverviewSnapshots(previous, incoming) {
   const prev = previous && typeof previous === 'object' ? previous : null;
@@ -96,6 +110,7 @@ export function mergeHomeOverviewSnapshots(previous, incoming) {
       metabolicAgeValue: formatMetabolicAgeDisplay(next.metabolicAgeValue),
       positiveWinsData: next.positiveWinsData ?? null,
       riskAnalysisData: Array.isArray(next.riskAnalysisData) ? next.riskAnalysisData : [],
+      homeBloodMarkers: Array.isArray(next.homeBloodMarkers) ? next.homeBloodMarkers : [],
       healthSpanScores: next.healthSpanScores ?? null,
       anchorAssessmentId: next.anchorAssessmentId ?? null,
       anchorEngagementId: next.anchorEngagementId ?? null,
@@ -118,6 +133,8 @@ export function mergeHomeOverviewSnapshots(previous, incoming) {
     ? next.positiveWinsData
     : (prevWinsOk ? prev.positiveWinsData : (next.positiveWinsData ?? null));
 
+  const homeBloodMarkers = mergeHomeBloodMarkers(prev.homeBloodMarkers, next.homeBloodMarkers);
+
   const keptPreviousReportCore = (nextMeta === '-' && prevMeta !== '-')
     || (!nextRiskOk && prevRiskOk);
 
@@ -125,6 +142,7 @@ export function mergeHomeOverviewSnapshots(previous, incoming) {
     metabolicAgeValue,
     positiveWinsData,
     riskAnalysisData,
+    homeBloodMarkers,
     healthSpanScores: next.healthSpanScores ?? prev.healthSpanScores ?? null,
     anchorAssessmentId: keptPreviousReportCore
       ? (prev.anchorAssessmentId ?? next.anchorAssessmentId ?? null)
@@ -141,6 +159,7 @@ export function createEmptyPreloadedHome() {
     metabolicAgeValue: '-',
     positiveWinsData: null,
     riskAnalysisData: [],
+    homeBloodMarkers: [],
     healthSpanScores: null,
     anchorAssessmentId: null,
     anchorEngagementId: null,
@@ -179,6 +198,7 @@ export function writeCachedHomeOverview(userId, data) {
       metabolicAgeValue: formatMetabolicAgeDisplay(data.metabolicAgeValue),
       positiveWinsData: data.positiveWinsData ?? null,
       riskAnalysisData: Array.isArray(data.riskAnalysisData) ? data.riskAnalysisData : [],
+      homeBloodMarkers: Array.isArray(data.homeBloodMarkers) ? data.homeBloodMarkers : [],
       anchorAssessmentId: data.anchorAssessmentId ?? null,
       anchorEngagementId: data.anchorEngagementId ?? null,
     }));
