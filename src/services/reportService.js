@@ -419,17 +419,57 @@ export const getLatestAssessmentIdsCached = async (ttlMs = 45000) => {
   return getSortedAssessmentIds(extractArray(response));
 };
 
+/**
+ * Report endpoints should prefer finished Basic/Pro cycles over FitPrint and over
+ * the newest open reassessment instance (which often returns metabolic_age 0 / empty risk).
+ */
+const orderAssessmentIdsForReports = (rows, preferredId = null) => {
+  const sorted = sortAssessmentRowsLatestFirst(Array.isArray(rows) ? rows : []);
+  const completedBasicPro = [];
+  const incompleteBasicPro = [];
+  const completedOther = [];
+  const incompleteOther = [];
+  const seen = new Set();
+
+  sorted.forEach((row) => {
+    const id = Number(extractAssessmentIdFromRow(row));
+    if (!Number.isFinite(id) || id <= 0 || seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    const isBasicPro = normalizedAssessmentFamily(row) === 'basic_or_pro';
+    const incomplete = isActiveIncompleteAssessmentRow(row);
+    if (isBasicPro && !incomplete) {
+      completedBasicPro.push(id);
+    } else if (isBasicPro) {
+      incompleteBasicPro.push(id);
+    } else if (!incomplete) {
+      completedOther.push(id);
+    } else {
+      incompleteOther.push(id);
+    }
+  });
+
+  const ordered = [
+    ...completedBasicPro,
+    ...incompleteBasicPro,
+    ...completedOther,
+    ...incompleteOther,
+  ];
+  const preferred = Number(preferredId);
+  // Sticky id only when it still points at a completed Basic/Pro report.
+  if (Number.isFinite(preferred) && preferred > 0 && completedBasicPro.includes(preferred)) {
+    return [preferred, ...ordered.filter((id) => id !== preferred)];
+  }
+  return ordered;
+};
+
 export const fetchLatestAssessmentReport = async (buildPath, ttlMs = 45000) => {
   const tried = new Set();
   const likelyAssessmentId = readStoredLatestAssessmentId();
-
-  const assessmentIds = await getLatestAssessmentIdsCached(ttlMs);
+  const rows = await peekMyAssessmentsRowsCached(ttlMs);
+  const orderedIds = orderAssessmentIdsForReports(rows, likelyAssessmentId);
   let lastError = null;
-
-  // Prefer stored id only when it is still a non-ignored (non-VIFC) assessment.
-  const orderedIds = likelyAssessmentId && assessmentIds.includes(likelyAssessmentId)
-    ? [likelyAssessmentId, ...assessmentIds.filter((id) => id !== likelyAssessmentId)]
-    : assessmentIds;
 
   for (const assessmentId of orderedIds) {
     if (tried.has(assessmentId)) {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './HomePage.css';
 import Header from '../../components/HomePage/Header';
 import MetabolicAgeOrb from '../../metabolic-age-orb/MetabolicAgeOrb.jsx';
@@ -41,7 +41,12 @@ import {
   clearLegacyHealthQuestionnaireSubmittedMarker,
   clearFitprintGapQuestionnaireSubmittedFlag,
 } from '../../services/questionnaireService';
-import { hasRenderableOverviewData, HOME_PRELOAD_COMPLETE_KEY } from '../../utils/homeOverviewPreload';
+import {
+  formatMetabolicAgeDisplay,
+  hasRenderableOverviewData,
+  mergeHomeOverviewSnapshots,
+  HOME_PRELOAD_COMPLETE_KEY,
+} from '../../utils/homeOverviewPreload';
 import {
   areHealthSpanScoresPending,
   HEALTH_SPAN_PHASE,
@@ -638,9 +643,18 @@ const HomePage = ({
 }) => {
   const homePreloadComplete = Boolean(preloadedData?.[HOME_PRELOAD_COMPLETE_KEY]);
 
-  const [metabolicAgeValue, setMetabolicAgeValue] = useState(preloadedData?.metabolicAgeValue || '-');
+  const [metabolicAgeValue, setMetabolicAgeValue] = useState(
+    () => formatMetabolicAgeDisplay(preloadedData?.metabolicAgeValue),
+  );
   const [positiveWinsData, setPositiveWinsData] = useState(preloadedData?.positiveWinsData || null);
   const [riskAnalysisData, setRiskAnalysisData] = useState(preloadedData?.riskAnalysisData || []);
+  const lastGoodOverviewRef = useRef({
+    metabolicAgeValue: formatMetabolicAgeDisplay(preloadedData?.metabolicAgeValue),
+    positiveWinsData: preloadedData?.positiveWinsData || null,
+    riskAnalysisData: Array.isArray(preloadedData?.riskAnalysisData) ? preloadedData.riskAnalysisData : [],
+    anchorAssessmentId: preloadedData?.anchorAssessmentId ?? null,
+    anchorEngagementId: preloadedData?.anchorEngagementId ?? null,
+  });
   const [healthSpanScores, setHealthSpanScores] = useState(() => (
     hasDisplayableHealthSpanScores(preloadedData?.healthSpanScores) ? preloadedData.healthSpanScores : null
   ));
@@ -1322,14 +1336,42 @@ const HomePage = ({
     };
   }, [metabolicAgeValue, userAge, metabolicAgeDetail]);
 
+  const commitOverviewSnapshot = useCallback((incoming) => {
+    const merged = mergeHomeOverviewSnapshots(lastGoodOverviewRef.current, incoming) || incoming;
+    if (hasRenderableOverviewData(merged)) {
+      lastGoodOverviewRef.current = {
+        metabolicAgeValue: formatMetabolicAgeDisplay(merged.metabolicAgeValue),
+        positiveWinsData: merged.positiveWinsData ?? null,
+        riskAnalysisData: Array.isArray(merged.riskAnalysisData) ? merged.riskAnalysisData : [],
+        anchorAssessmentId: merged.anchorAssessmentId ?? null,
+        anchorEngagementId: merged.anchorEngagementId ?? null,
+      };
+    }
+
+    setMetabolicAgeValue(formatMetabolicAgeDisplay(merged.metabolicAgeValue));
+    setPositiveWinsData(merged.positiveWinsData ?? null);
+    setRiskAnalysisData(Array.isArray(merged.riskAnalysisData) ? merged.riskAnalysisData : []);
+    if (merged.anchorAssessmentId) {
+      setOverviewAnchorAssessmentId(merged.anchorAssessmentId);
+    }
+    if (merged.anchorEngagementId) {
+      setOverviewAnchorEngagementId(merged.anchorEngagementId);
+    }
+    return merged;
+  }, []);
+
   const applyPreloadedSnapshot = useCallback((data) => {
     if (!data?.[HOME_PRELOAD_COMPLETE_KEY]) {
       return;
     }
 
-    setMetabolicAgeValue(data.metabolicAgeValue || '-');
-    setPositiveWinsData(data.positiveWinsData || null);
-    setRiskAnalysisData(Array.isArray(data.riskAnalysisData) ? data.riskAnalysisData : []);
+    const merged = commitOverviewSnapshot({
+      metabolicAgeValue: data.metabolicAgeValue,
+      positiveWinsData: data.positiveWinsData || null,
+      riskAnalysisData: Array.isArray(data.riskAnalysisData) ? data.riskAnalysisData : [],
+      anchorAssessmentId: data.anchorAssessmentId ?? null,
+      anchorEngagementId: data.anchorEngagementId ?? null,
+    });
 
     if (data.fitprintGapLockPreloaded) {
       setHealthSpanLockedNoFitprint(false);
@@ -1348,19 +1390,12 @@ const HomePage = ({
       setFitprintGapCheckDone(false);
     }
 
-    if (data.anchorAssessmentId) {
-      setOverviewAnchorAssessmentId(data.anchorAssessmentId);
-    }
-    if (data.anchorEngagementId) {
-      setOverviewAnchorEngagementId(data.anchorEngagementId);
-    }
-
-    const renderable = hasRenderableOverviewData(data);
+    const renderable = hasRenderableOverviewData(merged);
     setHasStableOverviewData(renderable);
     setIsNoDataHome(!renderable);
     setIsOverviewResolved(true);
     setNoDataStage('welcome');
-  }, []);
+  }, [commitOverviewSnapshot]);
 
   useEffect(() => {
     if (forceScheduledPreview || forceSlotPassedPreview) {
@@ -1415,10 +1450,8 @@ const HomePage = ({
         return null;
       }
 
-      const metabolicAge = Number(overview?.metabolic_age);
-      const metabolicAgeDisplay = Number.isFinite(metabolicAge) ? String(Math.round(metabolicAge)) : '-';
       return {
-        metabolicAgeValue: metabolicAgeDisplay,
+        metabolicAgeValue: formatMetabolicAgeDisplay(overview?.metabolic_age),
         positiveWinsData: resolvePositiveWinsPayload(overview),
         riskAnalysisData: Array.isArray(overview?.risk_analysis) ? overview.risk_analysis : [],
       };
@@ -1449,6 +1482,30 @@ const HomePage = ({
       }
     };
 
+    const applyFetchedOverview = (parsed) => {
+      const merged = commitOverviewSnapshot(parsed);
+      const renderable = hasRenderableOverviewData(merged);
+      setIsNoDataHome(!renderable);
+      setHasStableOverviewData(renderable);
+      setNoDataStage('welcome');
+      if (merged.anchorAssessmentId && !merged.anchorEngagementId) {
+        void peekMyAssessmentsRowsCached(forceRefreshFromProfile ? 0 : 45000).then((rows) => {
+          if (!isActive) {
+            return;
+          }
+          const engagementId = resolveEngagementIdFromAssessmentId(rows, merged.anchorAssessmentId);
+          if (engagementId) {
+            setOverviewAnchorEngagementId(engagementId);
+            lastGoodOverviewRef.current = {
+              ...lastGoodOverviewRef.current,
+              anchorEngagementId: engagementId,
+            };
+          }
+        }).catch(() => {});
+      }
+      return renderable;
+    };
+
     const loadOverviewData = async () => {
       const paintFromCache = hasStableOverviewData && !forceRefreshFromProfile;
 
@@ -1467,24 +1524,7 @@ const HomePage = ({
             setHomeBloodMarkersForSection([]);
             return;
           }
-          setMetabolicAgeValue(parsed.metabolicAgeValue);
-          setPositiveWinsData(parsed.positiveWinsData);
-          setRiskAnalysisData(parsed.riskAnalysisData);
-          setIsNoDataHome(false);
-          setHasStableOverviewData(true);
-          setNoDataStage('welcome');
-          if (parsed.anchorAssessmentId) {
-            setOverviewAnchorAssessmentId(parsed.anchorAssessmentId);
-            void peekMyAssessmentsRowsCached(45000).then((rows) => {
-              if (!isActive) {
-                return;
-              }
-              const engagementId = resolveEngagementIdFromAssessmentId(rows, parsed.anchorAssessmentId);
-              if (engagementId) {
-                setOverviewAnchorEngagementId(engagementId);
-              }
-            }).catch(() => {});
-          }
+          applyFetchedOverview(parsed);
           void bloodPromise.then((markers) => {
             if (isActive) {
               setHomeBloodMarkersForSection(markers);
@@ -1508,25 +1548,7 @@ const HomePage = ({
         let committedB2c = false;
         if (isActive) {
           if (parsed) {
-            committedB2c = true;
-            setMetabolicAgeValue(parsed.metabolicAgeValue);
-            setPositiveWinsData(parsed.positiveWinsData);
-            setRiskAnalysisData(parsed.riskAnalysisData);
-            setIsNoDataHome(false);
-            setHasStableOverviewData(true);
-            setNoDataStage('welcome');
-            if (parsed.anchorAssessmentId) {
-              setOverviewAnchorAssessmentId(parsed.anchorAssessmentId);
-              void peekMyAssessmentsRowsCached(primaryTtl).then((rows) => {
-                if (!isActive) {
-                  return;
-                }
-                const engagementId = resolveEngagementIdFromAssessmentId(rows, parsed.anchorAssessmentId);
-                if (engagementId) {
-                  setOverviewAnchorEngagementId(engagementId);
-                }
-              }).catch(() => {});
-            }
+            committedB2c = applyFetchedOverview(parsed);
           } else if (!hasStableOverviewData) {
             setMetabolicAgeValue('-');
             setPositiveWinsData(null);
@@ -1564,6 +1586,7 @@ const HomePage = ({
       isActive = false;
     };
   }, [
+    commitOverviewSnapshot,
     forceRefreshFromProfile,
     forceScheduledPreview,
     forceSlotPassedPreview,

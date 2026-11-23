@@ -72,7 +72,11 @@ import {
 } from './utils/pwaHomeBackGuard';
 import {
   createEmptyPreloadedHome,
+  formatMetabolicAgeDisplay,
   hasRenderableOverviewData,
+  mergeHomeOverviewSnapshots,
+  readCachedHomeOverview,
+  writeCachedHomeOverview,
   HOME_PRELOAD_COMPLETE_KEY,
 } from './utils/homeOverviewPreload';
 import {
@@ -1187,7 +1191,7 @@ function App() {
           if (targetPage === 'home') {
             prefetchRouteChunk('home');
             try {
-              await preloadHomeScreenData();
+              await preloadHomeScreenData({ userId: normalizedCurrentUserId });
             } catch {
               /* HomePage will recover via its own fetch */
             }
@@ -1195,6 +1199,10 @@ function App() {
           finishAuthenticatedBootstrap(targetPage, { useLockedLanding: true });
           return;
         }
+
+        await preloadHomeScreenData({ userId: normalizedCurrentUserId });
+        finishAuthenticatedBootstrap('home', { useLockedLanding: true });
+        return;
       } catch (bootstrapError) {
         console.error('Session bootstrap fallback due to non-auth error:', bootstrapError);
       }
@@ -1381,9 +1389,21 @@ function App() {
     navigateToHome();
   };
 
-  const preloadHomeScreenData = async () => {
+  const preloadHomeScreenData = async ({ userId } = {}) => {
     prefetchRouteChunk('home');
     void peekMyAssessmentsRowsCached(0).catch(() => {});
+    const cacheUserId = Number(userId) || Number(selectedAccountId) || 0;
+    const cachedOverview = readCachedHomeOverview(cacheUserId);
+
+    // Paint last-good Bio Age / Risk / Wins immediately so login never flashes 0 / -.
+    if (cachedOverview && hasRenderableOverviewData(cachedOverview)) {
+      setPreloadedHomeData({
+        ...cachedOverview,
+        [HOME_PRELOAD_COMPLETE_KEY]: true,
+        healthSpanScores: cachedOverview.healthSpanScores ?? null,
+      });
+    }
+
     const fitprintPreloadPromise = loadFitprintHealthSpanIndexState({
       ttlMs: 45000,
       assignFitprintIfMissing: false,
@@ -1419,17 +1439,30 @@ function App() {
       const anchorEngagementId = resolveEngagementIdFromAssessmentId(assessmentRows, assessmentId);
 
       if (overview && typeof overview === 'object') {
-        const metabolicAge = Number(overview?.metabolic_age);
-        const metabolicAgeDisplay = Number.isFinite(metabolicAge) ? String(Math.round(metabolicAge)) : '-';
-
-        setPreloadedHomeData(mergePreloadedHomePayload({
-          [HOME_PRELOAD_COMPLETE_KEY]: true,
-          metabolicAgeValue: metabolicAgeDisplay,
+        const incoming = {
+          metabolicAgeValue: formatMetabolicAgeDisplay(overview?.metabolic_age),
           positiveWinsData: resolvePositiveWinsPayload(overview),
           riskAnalysisData: Array.isArray(overview?.risk_analysis) ? overview.risk_analysis : [],
           healthSpanScores,
           anchorAssessmentId: Number(assessmentId) > 0 ? Number(assessmentId) : null,
           anchorEngagementId: anchorEngagementId || null,
+        };
+        const merged = mergeHomeOverviewSnapshots(cachedOverview, incoming) || incoming;
+        writeCachedHomeOverview(cacheUserId, merged);
+
+        setPreloadedHomeData(mergePreloadedHomePayload({
+          [HOME_PRELOAD_COMPLETE_KEY]: true,
+          ...merged,
+          healthSpanScores,
+        }, healthSpanScores, fitprintExtras));
+        return true;
+      }
+
+      if (cachedOverview && hasRenderableOverviewData(cachedOverview)) {
+        setPreloadedHomeData(mergePreloadedHomePayload({
+          [HOME_PRELOAD_COMPLETE_KEY]: true,
+          ...cachedOverview,
+          healthSpanScores,
         }, healthSpanScores, fitprintExtras));
         return true;
       }
@@ -1443,6 +1476,14 @@ function App() {
       console.error('Failed to preload home screen data:', err);
       const fitprintExtras = await fitprintPreloadPromise;
       const healthSpanScores = resolveHealthSpanScoresForPreload(fitprintExtras);
+      if (cachedOverview && hasRenderableOverviewData(cachedOverview)) {
+        setPreloadedHomeData(mergePreloadedHomePayload({
+          [HOME_PRELOAD_COMPLETE_KEY]: true,
+          ...cachedOverview,
+          healthSpanScores,
+        }, healthSpanScores, fitprintExtras));
+        return true;
+      }
       setPreloadedHomeData(mergePreloadedHomePayload({
         ...createEmptyPreloadedHome(),
         healthSpanScores,
@@ -1659,7 +1700,7 @@ function App() {
         if (targetPage === 'home') {
           prefetchRouteChunk('home');
           try {
-            await preloadHomeScreenData();
+            await preloadHomeScreenData({ userId: normalizedCurrentUserId });
           } catch {
             /* HomePage will recover via its own fetch */
           }
@@ -1667,6 +1708,10 @@ function App() {
         applyLockedLanding(targetPage);
         return;
       }
+
+      await preloadHomeScreenData({ userId: normalizedCurrentUserId });
+      applyLockedLanding('home');
+      return;
     } catch (profileError) {
       console.error('Failed to fetch user profile:', profileError);
     }
@@ -2449,7 +2494,7 @@ function App() {
             clearStoredLatestAssessmentId();
             setPreloadedHomeData(null);
             setForceHomeApiRefresh(true);
-            void preloadHomeScreenData();
+            void preloadHomeScreenData({ userId: normalizedSwitchedUserId });
           }}
           onBack={() => {
             clearReportRequestCache();

@@ -164,23 +164,9 @@ const toRiskAnalysisCardsFromApi = (riskAnalysis) => {
     };
   });
 
-  if (mapped.length > 0) {
-    return mapped.slice(0, 3);
-  }
-
-  return [
-    {
-      id: 'api-risk-placeholder',
-      code: '',
-      name: '-',
-      icon: MetabolicIcon,
-      score: 0,
-      scoreDisplay: '-',
-      action: '-',
-      healthRankLabel: '-',
-      isPlaceholder: true,
-    },
-  ];
+  // Prefer an empty stack over dash placeholders so home can keep last-good
+  // risk cards via merge instead of flashing "-" / 0 while reports refresh.
+  return mapped.slice(0, 3);
 };
 
 const BLOOD_MARKER_RISK_PRIORITY = {
@@ -832,6 +818,7 @@ const RiskAnalysisSection = ({
         </button>
       </div>
 
+      {cardCount > 0 ? (
       <div
         ref={stackRef}
         className="risk-analysis-wins__stack"
@@ -912,7 +899,9 @@ const RiskAnalysisSection = ({
           );
         })}
       </div>
+      ) : null}
 
+      {cardCount > 0 ? (
       <div className="risk-analysis-wins__swipe-hint" aria-hidden="true">
         <button
           type="button"
@@ -940,6 +929,7 @@ const RiskAnalysisSection = ({
           <span className="risk-analysis-wins__swipe-arrow"><SwipeArrow /></span>
         </button>
       </div>
+      ) : null}
 
       <section className="risk-analysis-wins__blood-markers" aria-label="Blood Markers">
         <div className="risk-analysis-wins__blood-markers-header">
