@@ -1,0 +1,74 @@
+.health-assessment-cta-row {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.health-assessment-cta-row__actions {
+  display: flex;
+  width: 100%;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.health-assessment-cta-row__btn {
+  display: flex;
+  padding: 10px 14px;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 0;
+  border-radius: 12px;
+  border: 1px solid rgba(163, 132, 255, 0.3);
+  background: rgba(163, 132, 255, 0.1);
+  color: #a384ff;
+  text-align: center;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.health-assessment-cta-row__btn:focus-visible {
+  outline: 2px solid rgba(163, 132, 255, 0.65);
+  outline-offset: 2px;
+}
+
+.health-assessment-cta-row__btn:active {
+  transform: scale(0.99);
+}
+
+.health-assessment-cta-row__icon-btn {
+  display: flex;
+  padding: 10px;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.health-assessment-cta-row__icon-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.health-assessment-cta-row__info-text {
+  margin: 0;
+  width: 100%;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}

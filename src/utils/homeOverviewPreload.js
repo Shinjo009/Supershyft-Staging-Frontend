@@ -51,21 +51,18 @@ export function hasMeaningfulRiskAnalysis(rows) {
   });
 }
 
+/**
+ * True Bio-AI report signal for home reports mode.
+ * Incomplete / open cycles often return placeholder Positive Wins with null
+ * metabolic_age — that must NOT unlock the reports dashboard.
+ */
 export function hasRenderableOverviewApiPayload(overview) {
   if (!overview || typeof overview !== 'object') {
     return false;
   }
 
-  const hasMetabolic = hasMeaningfulMetabolicAge(overview?.metabolic_age);
-  const positiveWins = overview?.positive_wins;
-  const hasPositiveWins = hasMeaningfulPositiveWins(
-    positiveWins && typeof positiveWins === 'object'
-      ? positiveWins
-      : overview,
-  );
-  const hasRiskAnalysis = hasMeaningfulRiskAnalysis(overview?.risk_analysis);
-
-  return hasMetabolic || hasPositiveWins || hasRiskAnalysis;
+  return hasMeaningfulMetabolicAge(overview?.metabolic_age)
+    || hasMeaningfulRiskAnalysis(overview?.risk_analysis);
 }
 
 export function hasRenderableOverviewData(data) {
@@ -74,7 +71,6 @@ export function hasRenderableOverviewData(data) {
   }
 
   return hasMeaningfulMetabolicAge(data?.metabolicAgeValue)
-    || hasMeaningfulPositiveWins(data?.positiveWinsData)
     || hasMeaningfulRiskAnalysis(data?.riskAnalysisData);
 }
 

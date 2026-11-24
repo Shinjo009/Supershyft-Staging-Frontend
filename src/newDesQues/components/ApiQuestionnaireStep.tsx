@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { QuestionnaireFooter } from './mcq/QuestionnaireFooter'
+import backIcon from '../assets/family-history/back-icon.svg'
 import tickCircleIcon from '../assets/family-history/tick-circle-outline.svg'
 import {
   buildQuestionnaireResponses,
@@ -71,10 +72,12 @@ import { NutritionApiWaterIntakeQuestion } from './nutrition-log/NutritionApiWat
 import { NutritionDietTypeQuestion } from './nutrition-log/NutritionDietTypeQuestion'
 import { NUTRITION_NEXT_BUTTON_GRADIENT, NUTRITION_PILL_GRADIENT } from './nutrition-log/nutritionLogConfig'
 import {
+  formatNextQuestionPreview,
   MCQ_HEADER_CLASS,
   MCQ_PILL_BORDER_IDLE,
   MCQ_PILL_BORDER_SELECTED,
   MCQ_PILL_CHIP_CLASS,
+  MCQ_PILL_HEIGHT_CLASS,
   MCQ_SHELL_CLASS,
   MCQ_SHELL_SCROLL_CLASS,
 } from './mcq/mcqLayout'
@@ -139,6 +142,13 @@ function progressPercent(index: number, total: number, answered: boolean): numbe
   if (total <= 0) return 0
   const completed = index + (answered ? 1 : 0)
   return Math.round((completed / total) * 100)
+}
+
+function splitPreview(text: string): { line1: string; line2: string } {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  if (words.length <= 4) return { line1: text.trim(), line2: '' }
+  const mid = Math.ceil(words.length / 2)
+  return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') }
 }
 
 function toggleMulti(current: string[], value: string): string[] {
@@ -262,7 +272,11 @@ export function ApiQuestionnaireStep({
     : false
   const percent = progressPercent(visibleIndex, total, answered)
   const isLast = visibleIndex >= total - 1
-  const nextQuestionPreview = String(nextQuestion?.question_text || '').replace(/\s+/g, ' ').trim()
+  const nextPreview = useMemo(
+    () => splitPreview(String(nextQuestion?.question_text || '')),
+    [nextQuestion?.question_text],
+  )
+  const nextQuestionPreview = formatNextQuestionPreview(nextPreview.line1, nextPreview.line2)
   const infoItems = useMemo(
     () => parseHelpTextToInfoItems(question?.help_text),
     [question?.help_text],
@@ -502,7 +516,18 @@ export function ApiQuestionnaireStep({
   return (
     <div className={MCQ_SHELL_CLASS}>
       <header className={MCQ_HEADER_CLASS}>
-        <h1 className="shrink-0 whitespace-nowrap text-[19px] tracking-[0.095px] text-white">{title}</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            onClick={handleBack}
+            disabled={isSaving}
+            className="relative size-6 shrink-0 disabled:opacity-50"
+            aria-label="Back"
+          >
+            <img src={backIcon} alt="" className="absolute inset-0 size-full" aria-hidden />
+          </button>
+          <h1 className="shrink-0 whitespace-nowrap text-[19px] tracking-[0.095px] text-white">{title}</h1>
+        </div>
       </header>
 
       <div className="flex shrink-0 flex-col gap-2 px-[16px] py-1">
@@ -920,7 +945,7 @@ export function ApiQuestionnaireStep({
                           }
                           applyChoiceSelection([value])
                         }}
-                        className={`${MCQ_PILL_CHIP_CLASS} flex items-center justify-center gap-2.5 rounded-full border px-3 py-2 text-left text-[12px] font-medium leading-4 text-white transition disabled:opacity-60`}
+                        className={`${MCQ_PILL_CHIP_CLASS} flex ${MCQ_PILL_HEIGHT_CLASS} items-center justify-center gap-2.5 overflow-hidden rounded-full border px-3 text-left text-[12px] font-medium leading-4 text-white transition disabled:opacity-60`}
                         style={{
                           borderColor: selected ? MCQ_PILL_BORDER_SELECTED : MCQ_PILL_BORDER_IDLE,
                           backgroundImage: selected ? chipGradient : undefined,

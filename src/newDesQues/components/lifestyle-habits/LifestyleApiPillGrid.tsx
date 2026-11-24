@@ -8,6 +8,7 @@ import {
   MCQ_PILL_BORDER_IDLE,
   MCQ_PILL_BORDER_SELECTED,
   MCQ_PILL_CHIP_CLASS,
+  MCQ_PILL_HEIGHT_CLASS,
 } from '../mcq/mcqLayout'
 import {
   ALCOHOL_PILL_GRADIENT_FULL,
@@ -39,7 +40,7 @@ function DesignedPill({
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex items-center justify-center rounded-[24px] border border-solid px-[10px] py-2 text-center text-[12px] leading-6 text-white ${widthClass} ${
+      className={`relative flex ${MCQ_PILL_HEIGHT_CLASS} items-center justify-center overflow-hidden rounded-[24px] border border-solid px-[10px] text-center text-[12px] leading-4 text-white ${widthClass} ${
         selected ? 'font-semibold' : 'font-normal'
       }`}
       style={

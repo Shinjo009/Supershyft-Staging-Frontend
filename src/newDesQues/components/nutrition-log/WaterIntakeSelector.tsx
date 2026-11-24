@@ -19,7 +19,7 @@ function WaterIntakePill({
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-[38px] w-[139px] items-center justify-center rounded-[24px] border border-solid px-[10px] py-1 text-center text-[12px] leading-5 text-white lg:w-full ${
+      className={`flex h-[38px] w-[139px] items-center justify-center overflow-hidden rounded-[24px] border border-solid px-[10px] text-center text-[12px] leading-4 text-white lg:w-full ${
         selected ? 'min-h-[40px] font-semibold' : 'font-normal'
       }`}
       style={

@@ -8,6 +8,7 @@ import {
   MCQ_PILL_BORDER_IDLE,
   MCQ_PILL_BORDER_SELECTED,
   MCQ_PILL_CHIP_CLASS,
+  MCQ_PILL_HEIGHT_CLASS,
 } from '../mcq/mcqLayout'
 import { NUTRITION_PILL_GRADIENT } from './nutritionLogConfig'
 
@@ -27,7 +28,7 @@ function DietPill({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-8 ${MCQ_PILL_CHIP_CLASS} items-center justify-center rounded-[24px] border border-solid px-[10px] py-1 text-[12px] leading-6 text-white disabled:opacity-60 ${
+      className={`flex ${MCQ_PILL_HEIGHT_CLASS} ${MCQ_PILL_CHIP_CLASS} items-center justify-center overflow-hidden rounded-[24px] border border-solid px-[10px] text-[12px] leading-4 text-white disabled:opacity-60 ${
         selected ? 'font-semibold' : 'font-normal'
       }`}
       style={

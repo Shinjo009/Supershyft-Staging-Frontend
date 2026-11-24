@@ -20,7 +20,6 @@ const FIELD_REQUIRED = 'Field Required';
 const RE_NAME = /^(?=.*[a-zA-Z])[a-zA-Z\s'-]{1,60}$/;
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RE_PHONE = /^\d{10}$/;
-const RE_ADDRESS_LINE = /^(?=.*[a-zA-Z0-9])[a-zA-Z0-9\s,.'#/()-]{1,200}$/;
 /** Integers 1–99 only */
 const RE_AGE = /^([1-9]|[1-8][0-9]|9[0-9])$/;
 
@@ -49,7 +48,6 @@ const validateEditProfileForm = (data) => {
   set('age', requiredOrInvalidFormat(data.age, RE_AGE));
   set('email', optionalOrInvalidFormat(data.email, RE_EMAIL));
   set('phone', optionalOrInvalidFormat(data.phone, RE_PHONE));
-  set('organization_name', optionalOrInvalidFormat(data.organization_name, RE_ADDRESS_LINE));
 
   if (!data.gender) {
     errors.gender = FIELD_REQUIRED;
@@ -156,7 +154,6 @@ const EditProfilePage = ({ onBack, currentUserId = null, linkedAccounts = [] }) 
     email: '',
     age: '',
     gender: '',
-    organization_name: '',
     phone: '',
   });
   const [loading, setLoading] = useState(true);
@@ -216,7 +213,6 @@ const EditProfilePage = ({ onBack, currentUserId = null, linkedAccounts = [] }) 
           email: profileToEdit?.email || '',
           age: getAgeValue(profileToEdit),
           gender: (profileToEdit?.gender || '').toLowerCase(),
-          organization_name: profileToEdit?.referred_by || '',
           phone: normalizeProfilePhone(profileToEdit?.phone),
         });
         setLockedProfileFields({
@@ -438,15 +434,6 @@ const EditProfilePage = ({ onBack, currentUserId = null, linkedAccounts = [] }) 
             onChange={(e) => handleChange('phone', e.target.value)}
             error={fieldErrors.phone}
             maxLength={10}
-            className={inputTextClass}
-            disabled={loading}
-          />
-
-          <Input
-            placeholder="Organization Name"
-            value={formData.organization_name}
-            onChange={(e) => handleChange('organization_name', e.target.value)}
-            error={fieldErrors.organization_name}
             className={inputTextClass}
             disabled={loading}
           />

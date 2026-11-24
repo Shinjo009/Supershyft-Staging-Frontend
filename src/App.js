@@ -74,6 +74,7 @@ import {
 import {
   createEmptyPreloadedHome,
   formatMetabolicAgeDisplay,
+  hasRenderableOverviewApiPayload,
   hasRenderableOverviewData,
   mergeHomeOverviewSnapshots,
   readCachedHomeOverview,
@@ -1384,10 +1385,12 @@ function App() {
     }
     setIsB2bQuestionnaireFlow(false);
     setQuestionnaireSuccessMessage(null);
+    setHealthAssessmentBackPage('home');
     invalidateNutritionLogQuestionnaireDraftCache();
     invalidateFamilyHistoryQuestionnaireDraftCache();
     setForceHomeApiRefresh(true);
-    navigateToHome();
+    // Always land on home after the success popup is dismissed.
+    setCurrentPage('home');
   };
 
   const preloadHomeScreenData = async ({ userId } = {}) => {
@@ -1450,7 +1453,9 @@ function App() {
       const assessmentRows = await peekMyAssessmentsRowsCached(0).catch(() => []);
       const anchorEngagementId = resolveEngagementIdFromAssessmentId(assessmentRows, assessmentId);
 
-      if (overview && typeof overview === 'object') {
+      // Incomplete cycles often return placeholder Positive Wins with null Bio Age —
+      // do not treat that as a finished Bio-AI report home.
+      if (overview && typeof overview === 'object' && hasRenderableOverviewApiPayload(overview)) {
         const incoming = {
           metabolicAgeValue: formatMetabolicAgeDisplay(overview?.metabolic_age),
           positiveWinsData: resolvePositiveWinsPayload(overview),

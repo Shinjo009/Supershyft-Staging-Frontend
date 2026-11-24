@@ -23,12 +23,13 @@ export const ANTHRO_COLUMN_MAX = 'lg:max-w-[560px] xl:max-w-[680px]'
 
 export const APP_COLUMN_CLASS = `mx-auto h-full w-full ${APP_COLUMN_MAX}`
 
+/** Bottom pad matches reference footer height (size-10 nav circles + py-2). */
 export const MCQ_SHELL_CLASS =
-  'relative mx-auto flex h-full min-h-0 w-full flex-col pb-[108px]'
+  'relative mx-auto flex h-full min-h-0 w-full flex-col pb-[72px]'
 
 /** Anthropometry fills the column and grows on large screens. */
 export const ANTHRO_SHELL_CLASS =
-  'relative mx-auto flex h-full min-h-0 w-full flex-col pb-[108px]'
+  'relative mx-auto flex h-full min-h-0 w-full flex-col pb-[72px]'
 
 export const ANTHRO_COLUMN_CLASS = `mx-auto h-full w-full ${ANTHRO_COLUMN_MAX}`
 
@@ -36,7 +37,12 @@ export const ANTHRO_FOOTER_INNER_CLASS = `mx-auto flex w-full ${ANTHRO_COLUMN_MA
 
 export const MCQ_SHELL_SCROLL_CLASS = `mt-2 min-h-0 flex-1 overflow-y-auto ${SCROLL_HIDE}`
 
-export const MCQ_SHELL_FOOTER_INNER_CLASS = `mx-auto flex w-full ${APP_COLUMN_MAX} items-center justify-between gap-3 ${PAGE_GUTTER_X} py-2`
+/** Bottom bar — column-centered like Supershyft_forms (not full viewport). */
+export const MCQ_SHELL_FOOTER_CLASS =
+  `fixed bottom-0 left-1/2 z-10 w-full max-w-none -translate-x-1/2 bg-[rgba(255,255,255,0.05)] backdrop-blur-[25px] ${APP_COLUMN_MAX}`
+
+export const MCQ_SHELL_FOOTER_INNER_CLASS =
+  'flex w-full items-center justify-between gap-3 px-6 py-2 lg:px-8'
 
 export const MCQ_CHROME_X_CLASS = PAGE_GUTTER_X
 
@@ -64,6 +70,9 @@ export const ASSESSMENT_SUBTITLE_CLASS =
 export const JOURNEY_COMPLETE_CONTENT_CLASS = 'flex w-full flex-col items-center gap-6'
 
 export const MCQ_PILL_CHIP_CLASS = 'min-w-0 w-[calc(50%-8px)]'
+
+/** Uniform answer-pill height (Nutrition Q7 consumption grid). */
+export const MCQ_PILL_HEIGHT_CLASS = 'h-[38px]'
 
 /** Helper / example line under a question title (! overrides parent text-white) */
 export const MCQ_QUESTION_HINT_CLASS = 'mt-0 text-[12px] !text-[#9a9a9a]'

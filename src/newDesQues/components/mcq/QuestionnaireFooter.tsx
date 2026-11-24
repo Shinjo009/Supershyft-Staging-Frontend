@@ -1,8 +1,8 @@
 import nextChevronIcon from '../../assets/family-history/next-chevron.svg'
-import { APP_COLUMN_MAX } from './mcqLayout'
+import { MCQ_SHELL_FOOTER_CLASS, MCQ_SHELL_FOOTER_INNER_CLASS } from './mcqLayout'
 
 const NAV_BUTTON_CLASS =
-  'flex size-[50px] items-center justify-center rounded-full border border-solid border-[#969696] p-px disabled:cursor-not-allowed disabled:opacity-40'
+  'flex size-10 shrink-0 items-center justify-center rounded-full border border-solid border-[#969696] p-px disabled:cursor-not-allowed disabled:opacity-40'
 
 type QuestionnaireFooterProps = {
   onBack?: () => void
@@ -10,6 +10,7 @@ type QuestionnaireFooterProps = {
   backDisabled?: boolean
   nextDisabled?: boolean
   nextAriaLabel?: string
+  /** Pre-formatted / truncated next-question preview (empty on last question). */
   preview?: string
   buttonGradient: string
   buttonShadowClass: string
@@ -26,32 +27,33 @@ export function QuestionnaireFooter({
   buttonShadowClass,
 }: QuestionnaireFooterProps) {
   const previewText = preview.replace(/\s+/g, ' ').trim()
+  const isLast = !previewText
 
   return (
-    <footer className="fixed inset-x-0 bottom-0 z-10 bg-[rgba(255,255,255,0.05)] backdrop-blur-[25px]">
-      <div className={`mx-auto flex w-full ${APP_COLUMN_MAX} items-center justify-between p-6`}>
-        {previewText ? (
-          <div className="flex h-[60px] max-h-[60px] w-[180px] max-w-[180px] shrink-0 flex-col">
-            <p className="font-['DM_Sans'] text-[11px] font-medium uppercase leading-[16.5px] tracking-[1.1px] text-[rgba(255,255,255,0.4)] [font-optical-sizing:none] [font-variation-settings:'opsz'_14]">
-              NEXT QUESTION
-            </p>
-            <p className="mt-[3.5px] overflow-hidden text-ellipsis whitespace-nowrap font-['DM_Sans'] text-[14px] font-medium leading-[19.25px] text-[rgba(255,255,255,0.6)] [font-optical-sizing:none] [font-variation-settings:'opsz'_14]">
-              {previewText}
-            </p>
-          </div>
-        ) : (
-          <div className="min-w-0 flex-1" />
-        )}
-        <div className="flex shrink-0 items-center gap-3">
+    <footer className={MCQ_SHELL_FOOTER_CLASS}>
+      <div className={MCQ_SHELL_FOOTER_INNER_CLASS}>
+        <div className="min-w-0 max-w-[200px] flex-1">
+          {!isLast ? (
+            <>
+              <p className="text-[10px] font-medium uppercase tracking-[1.1px] leading-[14px] text-[rgba(255,255,255,0.4)]">
+                NEXT QUESTION
+              </p>
+              <p className="mt-0.5 overflow-hidden whitespace-nowrap text-[13px] font-medium leading-[18px] text-[rgba(255,255,255,0.6)]">
+                {previewText}
+              </p>
+            </>
+          ) : null}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={onBack}
             disabled={backDisabled}
             className={`${NAV_BUTTON_CLASS} ${buttonShadowClass}`}
             style={{ backgroundImage: buttonGradient }}
-            aria-label="Go back"
+            aria-label="Previous question"
           >
-            <img src={nextChevronIcon} alt="" className="size-6 -scale-x-100" aria-hidden />
+            <img src={nextChevronIcon} alt="" className="size-4 scale-x-[-1]" aria-hidden />
           </button>
           <button
             type="button"
@@ -61,7 +63,7 @@ export function QuestionnaireFooter({
             style={{ backgroundImage: buttonGradient }}
             aria-label={nextAriaLabel}
           >
-            <img src={nextChevronIcon} alt="" className="size-6" aria-hidden />
+            <img src={nextChevronIcon} alt="" className="size-4" aria-hidden />
           </button>
         </div>
       </div>

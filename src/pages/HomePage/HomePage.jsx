@@ -43,6 +43,7 @@ import {
 } from '../../services/questionnaireService';
 import {
   formatMetabolicAgeDisplay,
+  hasRenderableOverviewApiPayload,
   hasRenderableOverviewData,
   mergeHomeBloodMarkers,
   mergeHomeOverviewSnapshots,
@@ -804,9 +805,35 @@ const HomePage = ({
       || !slotNorm.isB2b
       || b2bHasIncompleteNonVitals
     );
-  const healthAssessmentCtaLabel = (showReassessmentBanner || isReturningUserJourneyView)
+  const isUpdateHealthAssessmentCta = showReassessmentBanner || isReturningUserJourneyView;
+  const healthAssessmentCtaLabel = isUpdateHealthAssessmentCta
     ? 'Update Health Assessment'
-    : 'Complete your Health Assessment';
+    : 'Complete Health Assessment';
+  const healthAssessmentCtaInfoText = isUpdateHealthAssessmentCta
+    ? 'Your Bio-AI Report will be generated only after you update the Health Assessment'
+    : 'Your Bio-AI Report will be generated only after you complete the Health Assessment';
+
+  /** Same fixed sheet as Update — docked just above the navbar. */
+  const renderJourneyHealthAssessmentSheet = ({
+    collectionComplete = false,
+    showBloodCollectionRow = true,
+  } = {}) => {
+    if (!showHealthQuestionnaireCta) {
+      return null;
+    }
+    return (
+      <HomeReassessmentBottomSheet
+        visible
+        collectionDateLabel={formatBloodCollectionDateLabel(slotNorm.engagementDateRaw)}
+        collectionComplete={collectionComplete}
+        showBloodCollectionRow={showBloodCollectionRow}
+        showUpdateAssessment
+        updateAssessmentLabel={healthAssessmentCtaLabel}
+        updateAssessmentInfoText={healthAssessmentCtaInfoText}
+        onUpdateAssessment={openB2bQuestionnaire}
+      />
+    );
+  };
 
   const showHealthSpanScores = hasDisplayableHealthSpanScores(healthSpanScores);
 
@@ -1475,6 +1502,11 @@ const HomePage = ({
         return null;
       }
 
+      // Placeholder Positive Wins on an open cycle are not a finished Bio-AI report.
+      if (!hasRenderableOverviewApiPayload(overview)) {
+        return null;
+      }
+
       return {
         metabolicAgeValue: formatMetabolicAgeDisplay(overview?.metabolic_age),
         positiveWinsData: resolvePositiveWinsPayload(overview),
@@ -2060,7 +2092,11 @@ const HomePage = ({
 
     if (noDataStage === 'b2c_sample_collected') {
       return (
-        <div className="home-page home-page--no-data-analyzing home-page--b2c-sample-collected">
+        <div
+          className={`home-page home-page--no-data-analyzing home-page--b2c-sample-collected${
+            showHealthQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''
+          }`}
+        >
           <Header
             name={userName}
             onMenuClick={handleMenuClick}
@@ -2085,13 +2121,7 @@ const HomePage = ({
             <StatusTimelineCard steps={b2cSampleCollectedTimeline} />
           </div>
 
-          {showHealthQuestionnaireCta ? (
-            <div className="home-page-b2b__cta-wrap">
-              <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                {healthAssessmentCtaLabel}
-              </button>
-            </div>
-          ) : null}
+          {renderJourneyHealthAssessmentSheet({ collectionComplete: true })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
         </div>
@@ -2105,7 +2135,11 @@ const HomePage = ({
       const showQuestionnaireCta = showHealthQuestionnaireCta;
 
       return (
-        <div className="home-page home-page--no-data-analyzing">
+        <div
+          className={`home-page home-page--no-data-analyzing${
+            showQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''
+          }`}
+        >
           <Header
             name={userName}
             onMenuClick={handleMenuClick}
@@ -2134,13 +2168,7 @@ const HomePage = ({
             <WhatHappensNextCard />
           </div>
 
-          {showQuestionnaireCta ? (
-            <div className="home-page-b2b__cta-wrap">
-              <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                {healthAssessmentCtaLabel}
-              </button>
-            </div>
-          ) : null}
+          {renderJourneyHealthAssessmentSheet({ collectionComplete: true })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
         </div>
@@ -2195,7 +2223,7 @@ const HomePage = ({
         <div
           className={`home-page home-page--no-data-scheduled${
             slotNorm.isB2b ? ' home-page--b2b-camp' : ' home-page--b2c-scheduled'
-          }${showCampQuestionnaireCta ? ' home-page--camp-scheduled-cta' : ''}`}
+          }${showCampQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''}`}
         >
           <Header
             name={userName}
@@ -2257,13 +2285,10 @@ const HomePage = ({
 
           <PrepStepsDeck />
 
-          {showCampQuestionnaireCta ? (
-            <div className="home-page-b2b__cta-wrap home-page-b2b__cta-wrap--camp">
-              <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                {healthAssessmentCtaLabel}
-              </button>
-            </div>
-          ) : null}
+          {renderJourneyHealthAssessmentSheet({
+            collectionComplete: false,
+            showBloodCollectionRow: true,
+          })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
         </div>
@@ -2279,7 +2304,7 @@ const HomePage = ({
       return (
         <div
           className={`home-page home-page--no-data-scheduled home-page--b2b-camp home-page--slot-passed${
-            showCampQuestionnaireCta ? ' home-page--camp-scheduled-cta' : ''
+            showCampQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''
           }`}
         >
           <Header
@@ -2344,13 +2369,7 @@ const HomePage = ({
 
           <PrepStepsDeck />
 
-          {showCampQuestionnaireCta ? (
-            <div className="home-page-b2b__cta-wrap home-page-b2b__cta-wrap--camp">
-              <button type="button" className="home-page-b2b__cta" onClick={openB2bQuestionnaire}>
-                {healthAssessmentCtaLabel}
-              </button>
-            </div>
-          ) : null}
+          {renderJourneyHealthAssessmentSheet({ collectionComplete: true })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
         </div>

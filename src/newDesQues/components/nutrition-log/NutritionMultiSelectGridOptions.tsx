@@ -1,5 +1,9 @@
 import tickCircleIcon from '../../assets/family-history/tick-circle-outline.svg'
-import { MCQ_PILL_BORDER_IDLE, MCQ_PILL_BORDER_SELECTED } from '../mcq/mcqLayout'
+import {
+  MCQ_PILL_BORDER_IDLE,
+  MCQ_PILL_BORDER_SELECTED,
+  MCQ_PILL_HEIGHT_CLASS,
+} from '../mcq/mcqLayout'
 import { NUTRITION_PILL_GRADIENT, NUTRITION_PILL_GRADIENT_FULL } from './nutritionLogConfig'
 
 export type NutritionMultiSelectGridOption<T extends string> = {
@@ -13,25 +17,21 @@ function NutritionMultiSelectGridPill({
   selected,
   fullWidth,
   reserveTickSpaceForSelectedLabels,
-  showFullOptionLabels,
   onClick,
 }: {
   label: string
   selected: boolean
   fullWidth?: boolean
   reserveTickSpaceForSelectedLabels: boolean
-  showFullOptionLabels: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex w-full shrink-0 items-center justify-center rounded-[24px] border border-solid px-[10px] py-1 text-[12px] leading-4 text-white ${
+      className={`relative flex w-full shrink-0 ${MCQ_PILL_HEIGHT_CLASS} items-center justify-center overflow-hidden rounded-[24px] border border-solid px-[10px] text-[12px] leading-4 text-white ${
         selected ? 'font-semibold' : 'font-normal'
-      } ${reserveTickSpaceForSelectedLabels && selected ? 'pl-[30px]' : ''} ${
-        showFullOptionLabels ? 'min-h-[44px]' : 'h-8'
-      }`}
+      } ${reserveTickSpaceForSelectedLabels && selected ? 'pl-[30px]' : ''}`}
       style={
         selected
           ? {
@@ -53,15 +53,7 @@ function NutritionMultiSelectGridPill({
           aria-hidden
         />
       ) : null}
-      <span
-        className={
-          showFullOptionLabels
-            ? 'w-full break-words whitespace-normal text-center'
-            : 'max-w-full truncate text-center'
-        }
-      >
-        {label}
-      </span>
+      <span className="max-w-full truncate text-center">{label}</span>
     </button>
   )
 }
@@ -106,7 +98,6 @@ export function NutritionMultiSelectGridOptions<T extends string>({
           String(option.id).toLowerCase() === 'cruciferous' ||
           option.label.toLowerCase().includes('cruciferous')
         const isFullWidth = option.fullWidth || isCruciferousOption || autoFullWidth
-        const effectiveShowFullOptionLabels = showFullOptionLabels || Boolean(option.fullWidth)
         const effectiveReserveTickSpaceForSelectedLabels =
           reserveTickSpaceForSelectedLabels || Boolean(option.fullWidth) || isCruciferousOption
 
@@ -117,7 +108,6 @@ export function NutritionMultiSelectGridOptions<T extends string>({
               fullWidth={isFullWidth}
               selected={selected.includes(option.id)}
               reserveTickSpaceForSelectedLabels={effectiveReserveTickSpaceForSelectedLabels}
-              showFullOptionLabels={effectiveShowFullOptionLabels || isCruciferousOption}
               onClick={() => onToggle(option.id)}
             />
           </div>

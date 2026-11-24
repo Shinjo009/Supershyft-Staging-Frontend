@@ -1,4 +1,8 @@
-import { MCQ_PILL_BORDER_IDLE, MCQ_PILL_BORDER_SELECTED } from '../mcq/mcqLayout'
+import {
+  MCQ_PILL_BORDER_IDLE,
+  MCQ_PILL_BORDER_SELECTED,
+  MCQ_PILL_HEIGHT_CLASS,
+} from '../mcq/mcqLayout'
 import { NUTRITION_PILL_GRADIENT } from './nutritionLogConfig'
 
 export function NutritionFrequencyPill({
@@ -16,14 +20,13 @@ export function NutritionFrequencyPill({
   className?: string
   onClick: () => void
 }) {
-  const heightClass = compact ? 'min-h-[38px] py-1' : 'h-8 py-1'
   const widthClass = fullWidth ? 'w-full' : compact ? 'w-full' : 'w-[154px] lg:w-[calc(50%-8px)]'
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center justify-center rounded-[24px] border border-solid px-[10px] text-center text-[12px] leading-6 text-white ${heightClass} ${widthClass} ${className} ${
+      className={`flex ${MCQ_PILL_HEIGHT_CLASS} items-center justify-center overflow-hidden rounded-[24px] border border-solid px-[10px] text-center text-[12px] leading-4 text-white ${widthClass} ${className} ${
         selected ? 'font-semibold' : 'font-normal'
       }`}
       style={
@@ -38,7 +41,7 @@ export function NutritionFrequencyPill({
             }
       }
     >
-      {label}
+      <span className="block w-full truncate">{label}</span>
     </button>
   )
 }
