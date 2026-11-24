@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './TrendsChart.css';
-import { fetchBloodParameterTrends, fetchReportTrends } from '../../services/reportService';
+import {
+  fetchBloodParameterTrends,
+  fetchBloodParameterTrendsGrouped,
+  fetchReportTrends,
+} from '../../services/reportService';
 import {
   TRENDS_BAND_BACKGROUNDS,
   TRENDS_BAND_HEIGHT,
@@ -14,6 +18,7 @@ import {
   getTrendPointsForMarker,
   markerPercentToChartY,
   normalizeBloodParameterTrendsByKey,
+  normalizeGroupedBloodParameterTrends,
   normalizeTrendsPayload,
   resolveTrendsValueDomain,
   valueToMarkerPercent,
@@ -395,12 +400,21 @@ const TrendsChart = ({
         }
 
         if (variant === 'blood') {
-          const response = await fetchBloodParameterTrends({ ttlMs: 60000 });
-          if (!isActive) {
-            return;
+          let byKey = {};
+          try {
+            const groupedResponse = await fetchBloodParameterTrendsGrouped({ ttlMs: 60000 });
+            if (!isActive) {
+              return;
+            }
+            byKey = normalizeGroupedBloodParameterTrends(groupedResponse).trendsByKey || {};
+          } catch {
+            const response = await fetchBloodParameterTrends({ ttlMs: 60000 });
+            if (!isActive) {
+              return;
+            }
+            byKey = normalizeBloodParameterTrendsByKey(response);
           }
 
-          const byKey = normalizeBloodParameterTrendsByKey(response);
           const nextPoints = getTrendPointsForMarker({
             parameter_key: queryKey,
             title: queryKey,

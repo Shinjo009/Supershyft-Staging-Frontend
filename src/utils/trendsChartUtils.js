@@ -675,3 +675,183 @@ export const toBloodParameterKey = (marker = {}) => {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
 };
+
+const isOtherTestGroupKey = (key, name) => {
+  const k = String(key || '').trim().toLowerCase();
+  const n = String(name || '').trim().toLowerCase();
+  return k === 'other' || n === 'other';
+};
+
+/**
+ * Invert GET /reports/trends/blood-parameters/grouped (date → test_groups → parameters)
+ * into:
+ * - trendsByKey: parameter_key → { parameter, unit, points, test_group_key, test_group_name }
+ * - groups: merged sections (Other last; empty parameter lists omitted)
+ */
+export const normalizeGroupedBloodParameterTrends = (payload) => {
+  const snapshots = extractBloodParameterTrendSnapshots(payload)
+    .slice()
+    .sort((a, b) => new Date(String(a?.date || '')).getTime() - new Date(String(b?.date || '')).getTime());
+
+  const groupOrder = [];
+  const groupMap = new Map();
+  const trendsByKey = {};
+
+  snapshots.forEach((snapshot) => {
+    const date = String(snapshot?.date || '').trim();
+    if (!date) {
+      return;
+    }
+    const engagementId = snapshot?.engagement_id ?? snapshot?.engagementId ?? null;
+    const testGroups = Array.isArray(snapshot?.test_groups)
+      ? snapshot.test_groups
+      : (Array.isArray(snapshot?.testGroups) ? snapshot.testGroups : []);
+
+    testGroups.forEach((group) => {
+      const rawName = String(
+        group?.test_group_name || group?.testGroupName || group?.group_name || '',
+      ).trim();
+      const rawKey = String(
+        group?.test_group_key || group?.testGroupKey || group?.group_key || '',
+      ).trim().toLowerCase();
+      const groupKey = rawKey || slugBloodParameterName(rawName);
+      if (!groupKey) {
+        return;
+      }
+
+      const parameters = Array.isArray(group?.parameters) ? group.parameters : [];
+      if (parameters.length === 0) {
+        return;
+      }
+
+      if (!groupMap.has(groupKey)) {
+        groupOrder.push(groupKey);
+        groupMap.set(groupKey, {
+          test_group_key: groupKey,
+          test_group_name: rawName || groupKey,
+          parameters: new Map(),
+        });
+      } else if (rawName && !groupMap.get(groupKey).test_group_name) {
+        groupMap.get(groupKey).test_group_name = rawName;
+      }
+
+      const groupEntry = groupMap.get(groupKey);
+
+      parameters.forEach((item) => {
+        const value = Number(item?.value);
+        if (!Number.isFinite(value)) {
+          return;
+        }
+
+        const parameter = String(item?.parameter_name || item?.parameterName || '').trim();
+        const unit = String(item?.unit || '').trim();
+        const parameterKey = String(
+          item?.parameter_key || item?.parameterKey || '',
+        ).trim().toLowerCase() || slugBloodParameterName(parameter);
+        if (!parameterKey) {
+          return;
+        }
+
+        const point = { date, value, engagementId };
+
+        if (!groupEntry.parameters.has(parameterKey)) {
+          groupEntry.parameters.set(parameterKey, {
+            parameter_key: parameterKey,
+            parameter_name: parameter || parameterKey,
+            unit,
+            points: [],
+          });
+        }
+
+        const paramEntry = groupEntry.parameters.get(parameterKey);
+        if (!paramEntry.parameter_name && parameter) {
+          paramEntry.parameter_name = parameter;
+        }
+        if (!paramEntry.unit && unit) {
+          paramEntry.unit = unit;
+        }
+
+        const alreadyHas = paramEntry.points.some((entry) => (
+          entry.date === date && entry.value === value
+        ));
+        if (!alreadyHas) {
+          paramEntry.points.push(point);
+        }
+
+        const trendExisting = trendsByKey[parameterKey] || {
+          parameter: parameter || parameterKey,
+          unit,
+          points: [],
+          test_group_key: groupKey,
+          test_group_name: groupEntry.test_group_name,
+        };
+        if (!trendExisting.parameter && parameter) {
+          trendExisting.parameter = parameter;
+        }
+        if (!trendExisting.unit && unit) {
+          trendExisting.unit = unit;
+        }
+        if (!trendExisting.test_group_key) {
+          trendExisting.test_group_key = groupKey;
+        }
+        if (!trendExisting.test_group_name) {
+          trendExisting.test_group_name = groupEntry.test_group_name;
+        }
+        const trendDup = trendExisting.points.some((entry) => (
+          entry.date === date && entry.value === value
+        ));
+        if (!trendDup) {
+          trendExisting.points.push(point);
+        }
+        pushTrendAlias(trendsByKey, parameterKey, trendExisting);
+        const nameKey = slugBloodParameterName(parameter);
+        if (nameKey) {
+          pushTrendAlias(trendsByKey, nameKey, trendExisting);
+        }
+      });
+    });
+  });
+
+  Object.values(trendsByKey).forEach((entry) => {
+    if (Array.isArray(entry?.points)) {
+      entry.points.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    }
+  });
+
+  const groups = groupOrder
+    .map((key) => groupMap.get(key))
+    .filter(Boolean)
+    .map((group) => {
+      const parameters = Array.from(group.parameters.values())
+        .map((param) => {
+          const points = param.points
+            .slice()
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          const latest = points[points.length - 1] || null;
+          return {
+            parameter_key: param.parameter_key,
+            parameter_name: param.parameter_name,
+            unit: param.unit,
+            points,
+            latestValue: latest ? Number(latest.value) : null,
+            latestDate: latest?.date || null,
+          };
+        })
+        .filter((param) => param.points.length > 0);
+
+      return {
+        test_group_key: group.test_group_key,
+        test_group_name: group.test_group_name,
+        parameters,
+      };
+    })
+    .filter((group) => group.parameters.length > 0);
+
+  const nonOther = groups.filter((group) => !isOtherTestGroupKey(group.test_group_key, group.test_group_name));
+  const other = groups.filter((group) => isOtherTestGroupKey(group.test_group_key, group.test_group_name));
+
+  return {
+    trendsByKey,
+    groups: [...nonOther, ...other],
+  };
+};

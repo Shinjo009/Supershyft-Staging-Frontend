@@ -1190,3 +1190,11 @@ export const fetchReportTrends = async ({
 export const fetchBloodParameterTrends = async ({ ttlMs = 60000 } = {}) => {
   return authorizedGetCached('/reports/trends/blood-parameters', ttlMs);
 };
+
+/**
+ * GET /reports/trends/blood-parameters/grouped —
+ * one item per test date with test_groups[]; same groups/params appear across dates for trends.
+ */
+export const fetchBloodParameterTrendsGrouped = async ({ ttlMs = 60000 } = {}) => {
+  return authorizedGetCached('/reports/trends/blood-parameters/grouped', ttlMs);
+};
