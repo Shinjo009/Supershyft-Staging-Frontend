@@ -192,6 +192,20 @@ html.app-swipe-back-locked body {
   touch-action: manipulation;
 }
 
+/* Cura: full-bleed shell — no outer scroll/padding gap under the page */
+.app-scroll.app-scroll--cura-lock {
+  overflow: hidden !important;
+  padding-bottom: 0 !important;
+  overscroll-behavior: none;
+}
+
+.app-scroll.app-scroll--cura-lock > * {
+  min-height: 100% !important;
+  max-height: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+
 /* Expand tap/click target for back-arrow buttons without changing visible size. */
 button[aria-label="Go back"],
 button[aria-label^="Back"] {

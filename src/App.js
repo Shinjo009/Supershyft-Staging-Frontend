@@ -115,6 +115,7 @@ const RateExperiencePage = lazy(() => import('./pages/RateExperiencePage'));
 const TermsConditionsPage = lazy(() => import('./pages/TermsConditionsPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const HealthAssessmentPage = lazy(() => import('./pages/HealthAssessmentPage'));
+const CuraPage = lazy(() => import('./pages/CuraPage/CuraPage'));
 const QuestionnaireNullCatchupPage = lazy(() => import('./pages/QuestionnaireNullCatchupPage/QuestionnaireNullCatchupPage'));
 const QuestionnaireBlankPage = lazy(() => import('./pages/QuestionnaireBlankPage'));
 const BloodMarkersPage = lazy(() => import('./pages/BloodMarkersPage/BloodMarkersPage'));
@@ -1993,7 +1994,7 @@ function App() {
         scopeKey={tooltipTourScopeKey}
       />
       <div
-        className={`app-scroll${currentPage === 'home' ? ' app-scroll--home-lock' : ''}${currentPage === 'super-club' || currentPage === 'super-club-playlist-confirm' ? ' app-scroll--superclub2-lock' : ''}`}
+        className={`app-scroll${currentPage === 'home' ? ' app-scroll--home-lock' : ''}${currentPage === 'super-club' || currentPage === 'super-club-playlist-confirm' ? ' app-scroll--superclub2-lock' : ''}${currentPage === 'cura' ? ' app-scroll--cura-lock' : ''}`}
         ref={appScrollRef}
       >
       <Suspense fallback={null}>
@@ -2547,6 +2548,7 @@ function App() {
             setCurrentPage('health-assessment');
             initializeQuestionnaire({ excludeVitals: false });
           }}
+          onOpenCura={() => setCurrentPage('cura')}
           onOpenCustomerSupport={() => {
             console.log('Navigate to Customer Support');
             setCurrentPage('customer-support');
@@ -2579,6 +2581,19 @@ function App() {
             setCurrentPage('privacy-policy');
           }}
           onLogout={handleLogout}
+        />
+      )}
+
+      {currentPage === 'cura' && (
+        <CuraPage
+          userName={userName}
+          userGender={
+            (linkedAccounts.find((account) => Number(account.id) === Number(selectedAccountId))?.gender)
+            || (linkedAccounts.find((account) => account.isPrimary)?.gender)
+            || ''
+          }
+          onBack={() => setCurrentPage('profile')}
+          onSeeMarkers={() => setCurrentPage('blood-markers')}
         />
       )}
 
