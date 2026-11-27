@@ -802,7 +802,16 @@ const rowsOnEngagement = (rows, engagementId) => {
 export const resolveMetsightsSubmitInstanceIdsFromRows = (rawRows) => {
   const rows = sortAssessmentRowsLatestFirst(Array.isArray(rawRows) ? rawRows : []);
 
-  const anchorRow = rows.find((row) => isMetsightsProRow(row))
+  // Prefer an open incomplete Basic/Pro cycle. A completed Pro often sorts
+  // "newer" and would wrongly become the submit/questionnaire target, hiding
+  // Update Health Assessment for the new engagement.
+  const openIncompleteBasicOrPro = rows.find((row) => (
+    normalizedAssessmentFamily(row) === 'basic_or_pro'
+    && isActiveIncompleteAssessmentRow(row)
+  ));
+
+  const anchorRow = openIncompleteBasicOrPro
+    || rows.find((row) => isMetsightsProRow(row))
     || rows.find((row) => isMetsightsEssentialsRow(row))
     || rows.find((row) => normalizedAssessmentFamily(row) === 'basic_or_pro')
     || null;
@@ -1067,7 +1076,8 @@ const resolvePriorReportEngagementId = (rows, latestEngagementId) => {
 };
 
 /**
- * User has an older report visible but a newer Basic/Pro + FitPrint cycle still needs questionnaire.
+ * User has an older report visible but a newer Basic/Pro cycle still needs questionnaire.
+ * FitPrint on the new engagement is not required — Essentials/Pro enrollment is enough.
  * When /assessments/me only lists the new open cycle (prior engagement missing) but home already
  * shows stable overview/report data, still prompt so Update Health Assessment can appear.
  */
@@ -1078,7 +1088,13 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
 } = {}) => {
   const rows = sortAssessmentRowsLatestFirst(Array.isArray(rawRows) ? rawRows : []);
 
-  const latestBasicOrPro = rows.find((row) => normalizedAssessmentFamily(row) === 'basic_or_pro') || null;
+  const basicOrProRows = rows.filter((row) => normalizedAssessmentFamily(row) === 'basic_or_pro');
+  // Prefer an open incomplete Basic/Pro cycle. A completed Pro often sorts "newer"
+  // via updated_at/completed_at and would wrongly become "latest", scoping the
+  // questionnaire check to the prior finished engagement (no Update CTA).
+  const latestBasicOrPro = basicOrProRows.find((row) => isActiveIncompleteAssessmentRow(row))
+    || basicOrProRows[0]
+    || null;
   if (!latestBasicOrPro) {
     return { shouldPrompt: false };
   }
@@ -1086,15 +1102,6 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
   const latestEngagementId = String(extractEngagementIdFromRow(latestBasicOrPro) || '').trim();
   const latestBasicProAssessmentId = Number(extractAssessmentIdFromRow(latestBasicOrPro));
   if (!latestEngagementId || !Number.isFinite(latestBasicProAssessmentId) || latestBasicProAssessmentId <= 0) {
-    return { shouldPrompt: false };
-  }
-
-  const hasFitprintOnEngagement = rows.some((row) => (
-    normalizedAssessmentFamily(row) === 'fitprint'
-    && String(extractEngagementIdFromRow(row) || '').trim() === latestEngagementId
-  ));
-
-  if (!hasFitprintOnEngagement) {
     return { shouldPrompt: false };
   }
 

@@ -11,7 +11,7 @@ import {
 import { isFitprintGapQuestionnaireFullyComplete } from './fitprintGapCatchupCompletion';
 
 /**
- * Returning user with a past report + new Basic/Pro (+ FitPrint) cycle.
+ * Returning user with a past report + new Basic/Pro cycle (FitPrint not required).
  * shouldShow — show blood-collection sheet (even if questionnaire already done).
  * showUpdateCta — also show Update Health Assessment (questionnaire still needed).
  * For B2B, Update is hidden when only Vitals is incomplete (non-Vitals all complete).

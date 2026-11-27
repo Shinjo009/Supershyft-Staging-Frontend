@@ -798,12 +798,13 @@ const HomePage = ({
   };
 
   // Recurring reassessment: trust banner's Update flag (engagement-scoped).
+  // Do not AND with isQuestionnaireSubmitted — that flag often reflects the
+  // prior completed Pro cycle when no camp engagement is scoped.
   // First-time B2B still requires an incomplete non-vitals section.
-  const showHealthQuestionnaireCta = !isQuestionnaireSubmitted
-    && (
-      showReassessmentUpdateCta
-      || !slotNorm.isB2b
-      || b2bHasIncompleteNonVitals
+  const showHealthQuestionnaireCta = showReassessmentUpdateCta
+    || (
+      !isQuestionnaireSubmitted
+      && (!slotNorm.isB2b || b2bHasIncompleteNonVitals)
     );
   const isUpdateHealthAssessmentCta = showReassessmentBanner || isReturningUserJourneyView;
   const healthAssessmentCtaLabel = isUpdateHealthAssessmentCta
@@ -2379,7 +2380,8 @@ const HomePage = ({
     return null;
   }
 
-  const showReassessmentUpdateNeeded = showReassessmentUpdateCta && !isQuestionnaireSubmitted;
+  // Banner already scoped Update to the new engagement; prior-cycle submitted must not hide it.
+  const showReassessmentUpdateNeeded = Boolean(showReassessmentUpdateCta);
   // Keep Update Health Assessment after the blood slot has lapsed / sample is collected.
   const showReassessmentSheet = showReassessmentBanner
     && !isReturningUserJourneyView
