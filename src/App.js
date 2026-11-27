@@ -2541,6 +2541,12 @@ function App() {
             console.log('Navigate to Reports');
             setCurrentPage('reports');
           }}
+          onOpenHealthAssessment={() => {
+            setIsB2bQuestionnaireFlow(false);
+            setHealthAssessmentBackPage('profile');
+            setCurrentPage('health-assessment');
+            initializeQuestionnaire({ excludeVitals: false });
+          }}
           onOpenCustomerSupport={() => {
             console.log('Navigate to Customer Support');
             setCurrentPage('customer-support');
