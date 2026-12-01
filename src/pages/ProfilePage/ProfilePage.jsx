@@ -30,6 +30,16 @@ import {
 /**
  * ProfilePage - User profile management screen
  */
+const HOME_JOURNEY_STAGE_PREVIEWS = [
+  { id: 'welcome', label: 'Welcome to Supershyft' },
+  { id: 'camp_scheduled_b2b', label: 'Your Health Camp is Scheduled' },
+  { id: 'camp_scheduled_b2c', label: 'Your Test is Scheduled' },
+  { id: 'slot_passed', label: 'Your Slot has Passed' },
+  { id: 'b2c_sample_collected', label: 'Sample Collected' },
+  { id: 'analyzing', label: 'Analyzing your Bio-Markers' },
+  { id: 'analyzing_questionnaire_pending', label: 'Analyzing your Bio-Markers (Questionnaire Pending)' },
+];
+
 const ProfilePage = ({
   onBack,
   onOpenReports,
@@ -42,6 +52,7 @@ const ProfilePage = ({
   onOpenFaq,
   onOpenTerms,
   onOpenPrivacy,
+  onOpenHomeJourneyStage,
   onAccountSwitched,
   onLogout,
 }) => {
@@ -471,17 +482,30 @@ const ProfilePage = ({
                   <path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="#9A9A9A" strokeOpacity="0.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              <button
-                type="button"
-                className="profile-page__menu-sub-item"
-                onClick={onOpenHealthAssessment}
-                data-tour="profile-health-assessments"
-              >
-                <span data-tour="profile-health-assessments-text">Health Assessments</span>
-                <svg xmlns="http://www.w3.org/2000/svg" width="5" height="8" viewBox="0 0 5 8" fill="none" aria-hidden="true">
-                  <path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="#9A9A9A" strokeOpacity="0.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
+            </div>
+          </div>
+
+          <div className="profile-page__menu-divider" />
+
+          <div className="profile-page__menu-group">
+            <div className="profile-page__menu-header-static">
+              <img src={settingsIcon} alt="" aria-hidden="true" />
+              <h2>Home Journey Screens</h2>
+            </div>
+            <div className="profile-page__menu-sub-list">
+              {HOME_JOURNEY_STAGE_PREVIEWS.map((stage) => (
+                <button
+                  key={stage.id}
+                  type="button"
+                  className="profile-page__menu-sub-item"
+                  onClick={() => onOpenHomeJourneyStage?.(stage.id)}
+                >
+                  <span>{stage.label}</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="5" height="8" viewBox="0 0 5 8" fill="none" aria-hidden="true">
+                    <path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="#9A9A9A" strokeOpacity="0.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -539,13 +563,21 @@ const ProfilePage = ({
               <h2>Policy</h2>
             </div>
             <div className="profile-page__menu-sub-list">
-              <button type="button" className="profile-page__menu-sub-item" onClick={onOpenTerms}>
+              <button
+                type="button"
+                className="profile-page__menu-sub-item"
+                onClick={() => window.open('https://www.supershyft.com/terms.html', '_blank', 'noopener,noreferrer')}
+              >
                 <span>Terms &amp; Conditions</span>
                 <svg xmlns="http://www.w3.org/2000/svg" width="5" height="8" viewBox="0 0 5 8" fill="none" aria-hidden="true">
                   <path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="#9A9A9A" strokeOpacity="0.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              <button type="button" className="profile-page__menu-sub-item" onClick={onOpenPrivacy}>
+              <button
+                type="button"
+                className="profile-page__menu-sub-item"
+                onClick={() => window.open('https://www.supershyft.com/privacy-policy.html', '_blank', 'noopener,noreferrer')}
+              >
                 <span>Privacy Policy</span>
                 <svg xmlns="http://www.w3.org/2000/svg" width="5" height="8" viewBox="0 0 5 8" fill="none" aria-hidden="true">
                   <path d="M0.75 6.75L3.75 3.75L0.75 0.75" stroke="#9A9A9A" strokeOpacity="0.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

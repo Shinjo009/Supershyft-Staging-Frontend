@@ -334,6 +334,7 @@ function App() {
   const [canSwipeBack, setCanSwipeBack] = useState(false);
   const [preloadedHomeData, setPreloadedHomeData] = useState(null);
   const [forceHomeApiRefresh, setForceHomeApiRefresh] = useState(false);
+  const [homeJourneyStagePreview, setHomeJourneyStagePreview] = useState(null);
   const [superClubLikedSportIds, setSuperClubLikedSportIds] = useState(() => getSuperClubLikedSportIds());
   const handleSuperClubOnboardingComplete = useCallback((likedIds) => {
     setSuperClubLikedSportIds(Array.isArray(likedIds) ? likedIds : []);
@@ -427,6 +428,7 @@ function App() {
     replaceBrowserHistoryForPage('home');
   }, []);
   const navigateToHome = useCallback(() => {
+    setHomeJourneyStagePreview(null);
     setCurrentPage('home');
   }, []);
 
@@ -2024,23 +2026,28 @@ function App() {
       {currentPage === 'home' && (
         <HomePage
           key={`home-${selectedAccountId ?? currentUserId ?? 'guest'}${
-            typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'home-scheduled'
-              ? '-scheduled-preview'
-              : typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'home-slot-passed'
-                ? '-slot-passed-preview'
-                : ''
+            homeJourneyStagePreview
+              ? `-journey-${homeJourneyStagePreview}`
+              : typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'home-scheduled'
+                ? '-scheduled-preview'
+                : typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'home-slot-passed'
+                  ? '-slot-passed-preview'
+                  : ''
           }`}
           userName={userName}
           userAge={userAge}
           employerOrganizerFallback={employerOrganizerName}
           preloadedData={preloadedHomeData}
           forceRefreshFromProfile={forceHomeApiRefresh}
+          forceJourneyStagePreview={homeJourneyStagePreview}
           forceScheduledPreview={
-            typeof window !== 'undefined'
+            !homeJourneyStagePreview
+            && typeof window !== 'undefined'
             && new URLSearchParams(window.location.search).get('page') === 'home-scheduled'
           }
           forceSlotPassedPreview={
-            typeof window !== 'undefined'
+            !homeJourneyStagePreview
+            && typeof window !== 'undefined'
             && new URLSearchParams(window.location.search).get('page') === 'home-slot-passed'
           }
           onNavigateToHealthScan={() => {
@@ -2540,6 +2547,10 @@ function App() {
           onOpenReports={() => {
             console.log('Navigate to Reports');
             setCurrentPage('reports');
+          }}
+          onOpenHomeJourneyStage={(stageId) => {
+            setHomeJourneyStagePreview(stageId);
+            setCurrentPage('home');
           }}
           onOpenHealthAssessment={() => {
             setIsB2bQuestionnaireFlow(false);

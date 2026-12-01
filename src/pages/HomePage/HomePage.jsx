@@ -277,6 +277,23 @@ const PREVIEW_B2C_SCHEDULED_SLOT = {
   engagementDayLabel: 'Day 1',
 };
 
+/** Local UI preview for B2B "Your Health Camp is Scheduled". */
+const PREVIEW_B2B_SCHEDULED_SLOT = {
+  hasScheduledSlot: true,
+  isB2b: true,
+  isB2c: false,
+  organizationName: 'ABC Tech Park',
+  slotStart: '09:00:00',
+  slotEnd: '10:00:00',
+  engagementDateRaw: '2026-12-20',
+  engagementId: 1,
+  locationDisplay: 'Conference Room B – 4th Floor\nABC Tech Park, Andheri East',
+  locationType: 'cabin',
+  locationName: 'Conference Room B – 4th Floor',
+  locationAddress: 'ABC Tech Park, Andheri East',
+  engagementDayLabel: 'Day 1',
+};
+
 /** Local UI preview for B2B "Your Slot has Passed" (Collection Cabin walk-in). */
 const PREVIEW_SLOT_PASSED_SLOT = {
   hasScheduledSlot: true,
@@ -292,6 +309,63 @@ const PREVIEW_SLOT_PASSED_SLOT = {
   locationName: 'Conference Room B – 4th Floor',
   locationAddress: 'ABC Tech Park, Andheri East',
   engagementDayLabel: 'Day 1',
+};
+
+const resolveJourneyStagePreview = (stage) => {
+  switch (stage) {
+    case 'welcome':
+      return {
+        noDataStage: 'welcome',
+        slot: { ...EMPTY_UPCOMING_SLOT },
+        b2cSlotEnded: false,
+        questionnaireSubmitted: false,
+      };
+    case 'camp_scheduled_b2b':
+      return {
+        noDataStage: 'camp_scheduled',
+        slot: PREVIEW_B2B_SCHEDULED_SLOT,
+        b2cSlotEnded: false,
+        questionnaireSubmitted: false,
+      };
+    case 'camp_scheduled_b2c':
+    case 'camp_scheduled':
+      return {
+        noDataStage: 'camp_scheduled',
+        slot: PREVIEW_B2C_SCHEDULED_SLOT,
+        b2cSlotEnded: false,
+        questionnaireSubmitted: false,
+      };
+    case 'slot_passed':
+      return {
+        noDataStage: 'slot_passed',
+        slot: PREVIEW_SLOT_PASSED_SLOT,
+        b2cSlotEnded: true,
+        questionnaireSubmitted: false,
+      };
+    case 'b2c_sample_collected':
+      return {
+        noDataStage: 'b2c_sample_collected',
+        slot: { ...EMPTY_UPCOMING_SLOT },
+        b2cSlotEnded: true,
+        questionnaireSubmitted: false,
+      };
+    case 'analyzing':
+      return {
+        noDataStage: 'analyzing',
+        slot: { ...EMPTY_UPCOMING_SLOT },
+        b2cSlotEnded: true,
+        questionnaireSubmitted: true,
+      };
+    case 'analyzing_questionnaire_pending':
+      return {
+        noDataStage: 'analyzing_questionnaire_pending',
+        slot: { ...EMPTY_UPCOMING_SLOT },
+        b2cSlotEnded: true,
+        questionnaireSubmitted: false,
+      };
+    default:
+      return null;
+  }
 };
 
 const normalizeUpcomingSlotPayload = (root) => {
@@ -627,6 +701,7 @@ const HomePage = ({
   forceRefreshFromProfile = false,
   forceScheduledPreview = false,
   forceSlotPassedPreview = false,
+  forceJourneyStagePreview = null,
   onNavigateToHealthScan,
   onNavigateToHealthScanTab,
   onNavigateToProfile,
@@ -644,6 +719,12 @@ const HomePage = ({
   onOpenAllAppointments,
 }) => {
   const homePreloadComplete = Boolean(preloadedData?.[HOME_PRELOAD_COMPLETE_KEY]);
+  const journeyStagePreview = resolveJourneyStagePreview(
+    forceJourneyStagePreview
+      || (forceSlotPassedPreview ? 'slot_passed' : null)
+      || (forceScheduledPreview ? 'camp_scheduled_b2c' : null),
+  );
+  const isJourneyStagePreview = Boolean(journeyStagePreview);
 
   const [metabolicAgeValue, setMetabolicAgeValue] = useState(
     () => formatMetabolicAgeDisplay(preloadedData?.metabolicAgeValue),
@@ -690,32 +771,28 @@ const HomePage = ({
     () => resolveFitprintGapCheckDoneFromPreload(preloadedData),
   );
   const [isNoDataHome, setIsNoDataHome] = useState(
-    () => forceScheduledPreview
-      || forceSlotPassedPreview
+    () => isJourneyStagePreview
       || (homePreloadComplete && !hasRenderableOverviewData(preloadedData)),
   );
   const [isOverviewResolved, setIsOverviewResolved] = useState(
-    () => forceScheduledPreview
-      || forceSlotPassedPreview
+    () => isJourneyStagePreview
       || homePreloadComplete
       || hasRenderableOverviewData(preloadedData),
   );
-  const [noDataStage, setNoDataStage] = useState(() => {
-    if (forceSlotPassedPreview) return 'slot_passed';
-    if (forceScheduledPreview) return 'camp_scheduled';
-    return 'welcome';
-  });
-  const [upcomingSlotNormalized, setUpcomingSlotNormalized] = useState(() => {
-    if (forceSlotPassedPreview) return PREVIEW_SLOT_PASSED_SLOT;
-    if (forceScheduledPreview) return PREVIEW_B2C_SCHEDULED_SLOT;
-    return null;
-  });
+  const [noDataStage, setNoDataStage] = useState(() => (
+    journeyStagePreview?.noDataStage || 'welcome'
+  ));
+  const [upcomingSlotNormalized, setUpcomingSlotNormalized] = useState(() => (
+    journeyStagePreview ? journeyStagePreview.slot : null
+  ));
   const [upcomingSlotStatus, setUpcomingSlotStatus] = useState(
-    () => ((forceScheduledPreview || forceSlotPassedPreview) ? 'ready' : 'idle'),
+    () => (isJourneyStagePreview ? 'ready' : 'idle'),
   );
-  const [b2cSlotEnded, setB2cSlotEnded] = useState(() => Boolean(forceSlotPassedPreview));
+  const [b2cSlotEnded, setB2cSlotEnded] = useState(() => Boolean(journeyStagePreview?.b2cSlotEnded));
   /** POST /assessments/.../submit finalized — hide edit / complete questionnaire CTAs (B2B + B2C). */
-  const [isQuestionnaireSubmitted, setIsQuestionnaireSubmitted] = useState(false);
+  const [isQuestionnaireSubmitted, setIsQuestionnaireSubmitted] = useState(
+    () => Boolean(journeyStagePreview?.questionnaireSubmitted),
+  );
   /** When camp B2B no-data UI needs nutrition-log draft check; false until that request finishes (avoids camp → analyzing flicker). */
   const [isB2bCampNoDataGateResolved, setIsB2bCampNoDataGateResolved] = useState(true);
   const [hasStableOverviewData, setHasStableOverviewData] = useState(() => hasRenderableOverviewData(preloadedData));
@@ -778,8 +855,7 @@ const HomePage = ({
     || process.env.REACT_APP_B2B_CAMP_FLOW === 'true'
     || b2cSlotLapsedSession;
 
-  const showJourneyScreens = forceScheduledPreview
-    || forceSlotPassedPreview
+  const showJourneyScreens = isJourneyStagePreview
     || isNoDataHome
     || isReturningUserJourneyView;
 
@@ -916,12 +992,9 @@ const HomePage = ({
   }, [showJourneyScreens, isOverviewResolved, forceRefreshFromProfile]);
 
   useLayoutEffect(() => {
-    if (forceSlotPassedPreview) {
-      setNoDataStage('slot_passed');
-      return;
-    }
-    if (forceScheduledPreview) {
-      setNoDataStage('camp_scheduled');
+    if (isJourneyStagePreview && journeyStagePreview) {
+      setNoDataStage(journeyStagePreview.noDataStage);
+      setIsQuestionnaireSubmitted(Boolean(journeyStagePreview.questionnaireSubmitted));
       return;
     }
     if (!showJourneyScreens || upcomingSlotStatus !== 'ready') {
@@ -1006,8 +1079,8 @@ const HomePage = ({
     isB2bCampNoDataGateResolved,
     isQuestionnaireSubmitted,
     forceRefreshFromProfile,
-    forceScheduledPreview,
-    forceSlotPassedPreview,
+    isJourneyStagePreview,
+    journeyStagePreview,
     slotNorm.hasScheduledSlot,
     slotNorm.isB2c,
     slotNorm.isB2b,
@@ -1017,7 +1090,7 @@ const HomePage = ({
   ]);
 
   useEffect(() => {
-    if (forceSlotPassedPreview || forceScheduledPreview) {
+    if (isJourneyStagePreview) {
       return undefined;
     }
 
@@ -1054,7 +1127,7 @@ const HomePage = ({
         window.clearTimeout(timeoutId);
       }
     };
-  }, [slotNorm, b2cSlotLapsedSession, forceSlotPassedPreview, forceScheduledPreview]);
+  }, [slotNorm, b2cSlotLapsedSession, isJourneyStagePreview]);
 
   useEffect(() => {
     if (isQuestionnaireSubmitted) {
@@ -1064,6 +1137,11 @@ const HomePage = ({
 
   useEffect(() => {
     let cancelled = false;
+
+    if (isJourneyStagePreview) {
+      setIsB2bCampNoDataGateResolved(true);
+      return undefined;
+    }
 
     if (!showJourneyScreens) {
       setIsB2bCampNoDataGateResolved(true);
@@ -1127,6 +1205,7 @@ const HomePage = ({
       cancelled = true;
     };
   }, [
+    isJourneyStagePreview,
     showJourneyScreens,
     upcomingSlotStatus,
     campFlowActive,
@@ -1451,7 +1530,7 @@ const HomePage = ({
   }, [commitOverviewSnapshot]);
 
   useEffect(() => {
-    if (forceScheduledPreview || forceSlotPassedPreview) {
+    if (isJourneyStagePreview) {
       return;
     }
     if (!homePreloadComplete || forceRefreshFromProfile) {
@@ -1463,17 +1542,17 @@ const HomePage = ({
     homePreloadComplete,
     forceRefreshFromProfile,
     applyPreloadedSnapshot,
-    forceScheduledPreview,
-    forceSlotPassedPreview,
+    isJourneyStagePreview,
   ]);
 
   useLayoutEffect(() => {
     let isActive = true;
 
-    if (forceScheduledPreview || forceSlotPassedPreview) {
+    if (isJourneyStagePreview && journeyStagePreview) {
       setIsNoDataHome(true);
       setIsOverviewResolved(true);
-      setNoDataStage(forceSlotPassedPreview ? 'slot_passed' : 'camp_scheduled');
+      setNoDataStage(journeyStagePreview.noDataStage);
+      setIsQuestionnaireSubmitted(Boolean(journeyStagePreview.questionnaireSubmitted));
       return () => {
         isActive = false;
       };
@@ -1644,8 +1723,7 @@ const HomePage = ({
     commitBloodMarkers,
     commitOverviewSnapshot,
     forceRefreshFromProfile,
-    forceScheduledPreview,
-    forceSlotPassedPreview,
+    isJourneyStagePreview,
     hasStableOverviewData,
     homePreloadComplete,
     preloadedData,
@@ -1655,21 +1733,13 @@ const HomePage = ({
   useEffect(() => {
     let cancelled = false;
 
-    if (forceSlotPassedPreview) {
-      setUpcomingSlotNormalized(PREVIEW_SLOT_PASSED_SLOT);
+    if (isJourneyStagePreview && journeyStagePreview) {
+      setUpcomingSlotNormalized(journeyStagePreview.slot);
       setUpcomingSlotStatus('ready');
-      setB2cSlotEnded(true);
+      setB2cSlotEnded(Boolean(journeyStagePreview.b2cSlotEnded));
       setIsNoDataHome(true);
-      setNoDataStage('slot_passed');
-      return undefined;
-    }
-
-    if (forceScheduledPreview) {
-      setUpcomingSlotNormalized(PREVIEW_B2C_SCHEDULED_SLOT);
-      setUpcomingSlotStatus('ready');
-      setB2cSlotEnded(false);
-      setIsNoDataHome(true);
-      setNoDataStage('camp_scheduled');
+      setNoDataStage(journeyStagePreview.noDataStage);
+      setIsQuestionnaireSubmitted(Boolean(journeyStagePreview.questionnaireSubmitted));
       return undefined;
     }
 
@@ -1702,10 +1772,13 @@ const HomePage = ({
     return () => {
       cancelled = true;
     };
-  }, [isOverviewResolved, isNoDataHome, forceRefreshFromProfile, forceScheduledPreview, forceSlotPassedPreview]);
+  }, [isOverviewResolved, isNoDataHome, forceRefreshFromProfile, isJourneyStagePreview, journeyStagePreview]);
 
   // New upcoming slot = new camp cycle; don't reuse stale questionnaire submitted/draft caches.
   useEffect(() => {
+    if (isJourneyStagePreview) {
+      return undefined;
+    }
     if (upcomingSlotStatus !== 'ready' || !slotNorm.hasScheduledSlot) {
       return undefined;
     }
@@ -1740,6 +1813,7 @@ const HomePage = ({
       cancelled = true;
     };
   }, [
+    isJourneyStagePreview,
     upcomingSlotStatus,
     slotNorm.hasScheduledSlot,
     slotNorm.engagementDateRaw,

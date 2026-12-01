@@ -277,16 +277,19 @@ const SignupPage = ({ onSuccess, onLogin }) => {
             ) : null}
           </div>
 
-          <AuthConsentCheckbox
-            checked={formData.consentGranted}
-            error={fieldErrors.consent}
-            onChange={(consentGranted) => {
-              setFormData((prev) => ({ ...prev, consentGranted }));
-              clearFieldError(setFieldErrors, 'consent');
-            }}
-          />
+          <div className="!mt-8">
+            <AuthConsentCheckbox
+              variant="terms"
+              checked={formData.consentGranted}
+              error={fieldErrors.consent}
+              onChange={(consentGranted) => {
+                setFormData((prev) => ({ ...prev, consentGranted }));
+                clearFieldError(setFieldErrors, 'consent');
+              }}
+            />
+          </div>
 
-          <div>
+          <div className="!mt-8">
             <Button onClick={handleSendOTP} loading={loading}>
               Continue
             </Button>

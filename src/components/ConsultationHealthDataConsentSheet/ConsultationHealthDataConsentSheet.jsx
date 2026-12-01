@@ -36,20 +36,10 @@ const DATA_TILES = [
   },
 ];
 
-const resolveExpertCopy = (expertType) => {
-  const normalized = String(expertType || 'doctor').toLowerCase();
-  if (normalized === 'nutritionist') {
-    return {
-      expertLabel: 'nutritionist',
-      heading: 'YOUR NUTRITIONIST WILL BE ABLE TO VIEW',
-    };
-  }
-
-  return {
-    expertLabel: 'doctor',
-    heading: 'YOUR DOCTOR WILL BE ABLE TO VIEW',
-  };
-};
+const resolveExpertCopy = () => ({
+  expertLabel: 'health expert',
+  heading: 'Your Health Expert will be able to view',
+});
 
 const ConsultationHealthDataConsentSheet = ({
   open,
@@ -122,7 +112,7 @@ const ConsultationHealthDataConsentSheet = ({
                   <h2 className="consultation-consent__toggle-title">Allow Secure Health Data Access</h2>
                 </div>
                 <p className="consultation-consent__toggle-description">
-                  I consent to securely share my health information with my assigned {copy.expertLabel} for this consultation only.
+                  I consent to securely share my health information with my assigned {copy.expertLabel} for the purpose of this consultation only.
                 </p>
               </div>
 
