@@ -55,7 +55,7 @@ export const CURA_FREE_CHAT_STEPS_DEMO = {
       body: 'Over time, blood sugar may rise, increasing the risk of prediabetes and type 2 diabetes, as well as other metabolic conditions.',
     },
   ],
-  suggestions: [],
+  suggestions: DEFAULT_SUGGESTIONS,
 };
 
 const looksLikeStepsQuery = (text) => {

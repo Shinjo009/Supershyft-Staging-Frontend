@@ -4,33 +4,28 @@
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  max-width: 480px;
+  max-width: none;
   height: 100%;
   min-height: 100%;
-  margin: 0 auto;
+  margin: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 0;
-  background: #050505;
+  background: #0d0616;
   color: #fff;
   font-family: 'DM Sans', sans-serif;
 }
 
+/* Full-bleed Figma wash — centered so both edges stay purple (not a black right strip) */
 .cura-page__bg {
   position: absolute;
-  /* Crop Figma export's baked-in rounded frame + hairline border */
-  top: -4%;
-  right: -4%;
-  bottom: -4%;
-  left: -4%;
-  width: auto;
-  height: auto;
-  max-width: none;
-  object-fit: cover;
-  object-position: center center;
-  pointer-events: none;
+  inset: 0;
   z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 65% 38% at 50% 90%, rgba(18, 77, 255, 0.32) 0%, transparent 72%),
+    radial-gradient(ellipse 110% 90% at 50% -5%, #4c0081 0%, #2a0850 32%, #0d0616 68%, #090412 100%);
 }
 
 .cura-page__header,
@@ -98,17 +93,30 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 24px 12px 0;
+  padding: 12px 12px 0;
+}
+
+.cura-page__orb-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .cura-page__hero {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
+  padding: 8px 20px 0;
   text-align: center;
-  z-index: 2;
+  pointer-events: none;
 }
 
 .cura-page__hello {
@@ -126,17 +134,21 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 21px;
+  color: #fff;
 }
 
 .cura-page__orb-wrap {
   position: relative;
-  flex: 0 0 auto;
-  width: min(280px, 78vw);
-  height: min(300px, 42vh);
-  margin: 4px auto -52px;
+  flex: 1 1 auto;
+  width: min(237px, 66vw);
+  height: min(320px, 42vh);
+  max-height: 422px;
+  margin: -8px auto -36px;
   z-index: 1;
   pointer-events: none;
   overflow: visible;
+  -webkit-mask-image: radial-gradient(ellipse 72% 60% at 50% 46%, #000 42%, transparent 74%);
+  mask-image: radial-gradient(ellipse 72% 60% at 50% 46%, #000 42%, transparent 74%);
 }
 
 .cura-page__orb-glow {
@@ -149,17 +161,14 @@
   border-radius: 50%;
   background: radial-gradient(
     ellipse at 50% 48%,
-    rgba(255, 110, 230, 0.55) 0%,
-    rgba(200, 70, 210, 0.35) 22%,
-    rgba(130, 50, 180, 0.18) 48%,
-    rgba(60, 30, 100, 0.06) 70%,
-    transparent 82%
+    rgba(255, 110, 230, 0.35) 0%,
+    rgba(200, 70, 210, 0.2) 28%,
+    rgba(130, 50, 180, 0.1) 55%,
+    transparent 78%
   );
-  filter: blur(16px);
-  opacity: 1;
+  filter: blur(14px);
+  opacity: 0.9;
   pointer-events: none;
-  animation: cura-orb-glow-pulse 3.6s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .cura-page__orb-canvas {
@@ -168,19 +177,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  mix-blend-mode: screen;
-}
-
-@keyframes cura-orb-glow-pulse {
-  0%,
-  100% {
-    opacity: 0.85;
-    transform: translate(-50%, -50%) scale(0.98);
-  }
-  50% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.06);
-  }
 }
 
 .cura-page__topics {
@@ -190,24 +186,28 @@
   justify-content: center;
   width: 100%;
   margin-top: auto;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   z-index: 2;
+  flex-shrink: 0;
 }
 
 .cura-page__topic {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   min-height: 92px;
-  padding: 16px 13px;
+  padding: 13px;
   border-radius: 12px;
   border: 1px solid transparent;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 8px;
   text-align: left;
   cursor: pointer;
   overflow: hidden;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+  background: transparent;
 }
 
 .cura-page__topic-title {
@@ -224,44 +224,26 @@
   color: rgba(191, 219, 254, 0.7);
 }
 
-.cura-page__topic--blue {
-  border-color: rgba(23, 37, 85, 0.2);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.5),
-    inset 0 -20px 40px -9px rgba(0, 42, 188, 0.3);
-  background:
-    radial-gradient(ellipse 90px 90px at 0% 0%, rgba(59, 130, 246, 0.15), transparent 70%),
-    linear-gradient(180deg, rgba(23, 37, 85, 0), rgba(23, 37, 85, 0.02));
-}
-
-.cura-page__topic--purple {
-  border-color: rgba(103, 5, 201, 0.2);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.5),
-    inset 0 -20px 40px -9px rgba(175, 30, 204, 0.3);
+/* Figma: My Health & Body — cyan edge + soft purple wash */
+.cura-page__topic--cyan {
+  border-color: rgba(30, 178, 204, 0.2);
   background:
     radial-gradient(ellipse 90px 90px at 0% 0%, rgba(162, 59, 246, 0.15), transparent 70%),
     linear-gradient(180deg, rgba(103, 5, 201, 0), rgba(103, 5, 201, 0.02));
-}
-
-.cura-page__topic--orange {
-  border-color: rgba(134, 61, 1, 0.2);
   box-shadow:
     0 10px 30px -10px rgba(0, 0, 0, 0.5),
-    inset 0 -20px 40px -9px rgba(213, 142, 0, 0.3);
-  background:
-    radial-gradient(ellipse 90px 90px at 0% 0%, rgba(172, 49, 0, 0.2), transparent 70%),
-    linear-gradient(180deg, rgba(134, 61, 1, 0), rgba(134, 61, 1, 0.02));
+    inset 0 -20px 40px -9px rgba(30, 178, 204, 0.3);
 }
 
-.cura-page__topic--green {
-  border-color: rgba(5, 65, 24, 0.2);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.5),
-    inset 0 -20px 40px -9px rgba(7, 255, 32, 0.3);
+/* Figma: Better Nutrition — violet edge + soft green wash */
+.cura-page__topic--violet {
+  border-color: rgba(132, 31, 233, 0.2);
   background:
     radial-gradient(ellipse 90px 90px at 0% 0%, rgba(59, 246, 137, 0.15), transparent 70%),
     linear-gradient(180deg, rgba(7, 243, 255, 0), rgba(7, 243, 255, 0.02));
+  box-shadow:
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    inset 0 -20px 40px -9px rgba(214, 7, 255, 0.3);
 }
 
 .cura-page__chat {
@@ -481,9 +463,9 @@
   position: relative;
   z-index: 3;
   flex-shrink: 0;
-  margin-top: auto;
-  padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, rgba(5, 5, 5, 0) 0%, #050505 55%);
+  margin-top: 0;
+  padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(5, 5, 5, 0) 0%, rgba(5, 5, 5, 0.95) 60%);
 }
 
 .cura-page__disclaimer {
@@ -937,6 +919,1075 @@
   color: #fff;
 }
 
+/* Figma 9745:27791 — My Health & Body chat */
+.cura-page__chat-thread--health {
+  gap: 20px;
+}
+
+.cura-page__age-card {
+  box-sizing: border-box;
+  width: min(100%, 326px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 17px;
+  border-radius: 4px 20px 20px 20px;
+  border: 1px solid rgba(54, 164, 255, 0.15);
+  background: rgba(54, 164, 255, 0.05);
+  box-shadow: 0 4px 20px 0 rgba(45, 212, 191, 0.05);
+  overflow: visible;
+}
+
+.cura-page__age-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.cura-page__age-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 25px;
+  letter-spacing: -0.5px;
+  color: #fff;
+}
+
+.cura-page__age-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #9a9a9a;
+}
+
+.cura-page__age-sub strong {
+  font-weight: 700;
+  color: #c4c4c4;
+}
+
+.cura-page__age-compare {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.28);
+  /* No backdrop-filter here — it clips the ring glows in Chromium */
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  overflow: visible;
+}
+
+.cura-page__age-compare-labels {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-size: 14px;
+  line-height: 16.5px;
+  letter-spacing: -0.275px;
+  white-space: nowrap;
+}
+
+.cura-page__age-label--actual {
+  font-weight: 700;
+  color: #75caff;
+}
+
+.cura-page__age-vs {
+  font-weight: 200;
+  font-style: italic;
+  color: #c4c4c4;
+}
+
+.cura-page__age-label--bio {
+  font-weight: 700;
+  color: #90df9e;
+}
+
+.cura-page__age-rings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 45px;
+  width: 100%;
+  overflow: visible;
+}
+
+.cura-page__age-ring {
+  position: relative;
+  box-sizing: border-box;
+  /* Same shell as Figma / bio-gauge: 82×83 content box */
+  width: 82px;
+  height: 83px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.cura-page__age-ring-asset {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 134px;
+  height: 134px;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.cura-page__age-ring-value {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.cura-page__age-ring-value span {
+  font-family: 'Lato', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  color: #fff;
+}
+
+.cura-page__age-ring-value small {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: normal;
+  color: #9a9a9a;
+}
+
+.cura-page__age-summary {
+  margin: 0;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #c4c4c4;
+}
+
+.cura-page__age-summary strong {
+  font-weight: 600;
+  color: #90df9e;
+}
+
+.cura-page__age-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.cura-page__age-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  font-style: italic;
+  line-height: 16.5px;
+  color: #fff;
+}
+
+.cura-page__age-link img {
+  flex-shrink: 0;
+  display: block;
+}
+
+.cura-page__age-meta > p {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #c4c4c4;
+}
+
+.cura-page__health-snapshot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+
+.cura-page__snapshot-head--health {
+  padding: 0;
+}
+
+.cura-page__snapshot-head--health .cura-page__snapshot-date {
+  color: #c4c4c4;
+}
+
+.cura-page__snapshot-hint {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  color: #9a9a9a;
+}
+
+.cura-page__anatomy {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 321px;
+  min-height: 510px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.cura-page__anatomy-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 56% 45% at 50% 45%,
+    rgba(0, 163, 255, 0.18) 0%,
+    rgba(67, 56, 202, 0.12) 40%,
+    rgba(67, 56, 202, 0) 72%
+  );
+}
+
+.cura-page__anatomy-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 280px;
+  height: 490px;
+  pointer-events: none;
+}
+
+.cura-page__anatomy-body img {
+  display: block;
+  max-width: none;
+}
+
+.cura-page__anatomy-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 145px;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.cura-page__anatomy-col--left {
+  left: 0;
+  justify-content: space-between;
+  padding: 0;
+}
+
+.cura-page__anatomy-col--right {
+  right: 0;
+  align-items: flex-end;
+  gap: 57px;
+  justify-content: flex-start;
+  padding: 45px 0 52px;
+  box-sizing: border-box;
+}
+
+.cura-page__area-chip {
+  position: relative;
+  box-sizing: border-box;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8.5px;
+  border-radius: 12px;
+  border-width: 0.5px;
+  border-style: solid;
+  background: rgba(10, 6, 41, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 10px 15px -3px rgba(76, 5, 25, 0.4),
+    0 4px 6px -4px rgba(76, 5, 25, 0.4);
+  cursor: pointer;
+  text-align: left;
+  font-family: 'DM Sans', sans-serif;
+  flex-shrink: 0;
+}
+
+.cura-page__area-chip--stacked {
+  gap: 11px;
+}
+
+.cura-page__area-chip-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16.5px;
+  color: #f1f5f9;
+}
+
+.cura-page__area-chip:not(.cura-page__area-chip--stacked) .cura-page__area-chip-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+}
+
+.cura-page__area-chip-line {
+  display: block;
+  white-space: nowrap;
+}
+
+.cura-page__area-chip-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 13.5px;
+  white-space: nowrap;
+}
+
+.cura-page__area-chip--high {
+  border-color: rgba(236, 72, 75, 0.5);
+}
+
+.cura-page__area-chip--high .cura-page__area-chip-badge {
+  background: rgba(236, 72, 75, 0.2);
+  border-color: rgba(236, 72, 75, 0.4);
+  color: #ff6c6e;
+}
+
+.cura-page__area-chip--moderate {
+  border-color: rgba(245, 144, 11, 0.5);
+}
+
+.cura-page__area-chip--moderate .cura-page__area-chip-badge {
+  background: rgba(245, 144, 11, 0.2);
+  border-color: rgba(245, 144, 11, 0.4);
+  color: #f5900b;
+}
+
+.cura-page__area-chip--low {
+  border-color: rgba(247, 222, 48, 0.5);
+}
+
+.cura-page__area-chip--low .cura-page__area-chip-badge {
+  background: rgba(247, 222, 48, 0.2);
+  border-color: rgba(247, 222, 48, 0.4);
+  color: #f7de30;
+}
+
+.cura-page__area-chip--optimal {
+  border-color: rgba(10, 255, 153, 0.5);
+}
+
+.cura-page__area-chip--optimal .cura-page__area-chip-badge {
+  background: rgba(10, 255, 153, 0.2);
+  border-color: rgba(10, 255, 153, 0.4);
+  color: #0aff99;
+}
+
+.cura-page__suggestions--health {
+  max-width: 348px;
+}
+
+/* Figma 9745:27949 — health area detail */
+.cura-page__chat-thread--health-area {
+  gap: 20px;
+}
+
+.cura-page__area-detail-card {
+  box-sizing: border-box;
+  width: min(100%, 326px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 15px 17px;
+  border-radius: 4px 20px 20px 20px;
+  border: 1px solid rgba(54, 164, 255, 0.15);
+  background: rgba(54, 164, 255, 0.05);
+  box-shadow: 0 4px 20px 0 rgba(45, 212, 191, 0.05);
+}
+
+.cura-page__area-detail-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 25px;
+  letter-spacing: -0.5px;
+  color: #fff;
+}
+
+.cura-page__area-detail-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cura-page__area-detail-bullets li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cura-page__area-detail-bullets img {
+  flex-shrink: 0;
+  margin-top: 0;
+  display: block;
+}
+
+.cura-page__area-detail-bullets span {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #9a9a9a;
+}
+
+.cura-page__area-detail-report {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.cura-page__area-detail-report-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cura-page__area-detail-report-icon img {
+  display: block;
+  max-width: none;
+}
+
+.cura-page__area-detail-report-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-left: 6px;
+}
+
+.cura-page__area-detail-report-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.4px;
+  color: #fff;
+}
+
+.cura-page__area-detail-report-hint {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #9a9a9a;
+}
+
+.cura-page__area-detail-markers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.cura-page__area-marker {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 11px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cura-page__area-marker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.cura-page__area-marker-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cura-page__area-marker-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.cura-page__area-marker-status {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13.75px;
+  color: #9a9a9a;
+}
+
+.cura-page__area-marker-value {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cura-page__area-marker-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.cura-page__area-marker-score img {
+  display: block;
+  flex-shrink: 0;
+}
+
+.cura-page__area-marker-score strong {
+  font-weight: 600;
+}
+
+.cura-page__area-marker-unit {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #9a9a9a;
+}
+
+.cura-page__area-marker--caution .cura-page__area-marker-name,
+.cura-page__area-marker--caution .cura-page__area-marker-score {
+  color: #f7ec33;
+}
+
+.cura-page__area-marker--critical .cura-page__area-marker-name,
+.cura-page__area-marker--critical .cura-page__area-marker-score {
+  color: #e95d5c;
+}
+
+.cura-page__area-marker--optimal .cura-page__area-marker-name,
+.cura-page__area-marker--optimal .cura-page__area-marker-score {
+  color: #0aff99;
+}
+
+/* Figma 9745:28054 — expanded marker detail */
+.cura-page__marker-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* Figma 9745:27692 — marker explanation */
+.cura-page__chat-thread--marker-explain {
+  gap: 20px;
+}
+
+.cura-page__marker-explain-card {
+  box-sizing: border-box;
+  width: min(100%, 326px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 15px 17px;
+  border-radius: 4px 20px 20px 20px;
+  border: 1px solid rgba(54, 164, 255, 0.15);
+  background: rgba(54, 164, 255, 0.05);
+  box-shadow: 0 4px 20px 0 rgba(45, 212, 191, 0.05);
+}
+
+.cura-page__marker-explain-summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 21px;
+  color: #fff;
+}
+
+.cura-page__marker-explain-summary strong {
+  font-weight: 700;
+  color: #fff;
+}
+
+.cura-page__marker-explain-muted {
+  color: #c4c4c4;
+}
+
+.cura-page__marker-explain-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding-top: 5px;
+}
+
+.cura-page__marker-explain-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.cura-page__marker-explain-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.cura-page__marker-explain-step-head h3 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #fff;
+}
+
+.cura-page__marker-explain-step-num {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background: #2563eb;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #fff;
+  text-align: center;
+}
+
+.cura-page__marker-explain-step > p {
+  margin: 0;
+  padding-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: #9a9a9a;
+}
+
+.cura-page__marker-explain-next {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.cura-page__marker-explain-next-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.cura-page__marker-explain-next-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cura-page__marker-explain-next-icon img {
+  display: block;
+  max-width: none;
+}
+
+.cura-page__marker-explain-next-head h3 {
+  margin: 0;
+  padding-left: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 25px;
+  color: #fff;
+}
+
+.cura-page__marker-explain-closing {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 21px;
+  color: #c4c4c4;
+}
+
+.cura-page__marker-divider {
+  width: 100%;
+  height: 0;
+  line-height: 0;
+}
+
+.cura-page__marker-divider img {
+  display: block;
+  width: 100%;
+  height: 1px;
+  max-width: none;
+}
+
+.cura-page__marker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding-top: 5px;
+}
+
+.cura-page__marker-section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #fff;
+}
+
+.cura-page__marker-section .cura-page__area-detail-bullets {
+  padding-left: 4px;
+}
+
+.cura-page__marker-timeline {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 17px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.cura-page__marker-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #9a9a9a;
+}
+
+.cura-page__marker-timeline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16.5px;
+  white-space: nowrap;
+}
+
+.cura-page__marker-timeline-badge i {
+  display: block;
+  width: 5.13px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 9999px;
+}
+
+.cura-page__marker-timeline-badge--caution {
+  border-color: rgba(247, 236, 51, 0.3);
+  background: rgba(247, 236, 51, 0.1);
+  color: #f7ec33;
+}
+
+.cura-page__marker-timeline-badge--caution i {
+  background: #f7ec33;
+  box-shadow: 0 0 8px 0 #f7ec33;
+}
+
+.cura-page__marker-timeline-badge--critical {
+  border-color: rgba(233, 93, 92, 0.3);
+  background: rgba(233, 93, 92, 0.1);
+  color: #e95d5c;
+}
+
+.cura-page__marker-timeline-badge--critical i {
+  background: #e95d5c;
+  box-shadow: 0 0 8px 0 #e95d5c;
+}
+
+.cura-page__marker-timeline-badge--optimal {
+  border-color: rgba(10, 255, 153, 0.3);
+  background: rgba(10, 255, 153, 0.1);
+  color: #0aff99;
+}
+
+.cura-page__marker-timeline-badge--optimal i {
+  background: #0aff99;
+  box-shadow: 0 0 8px 0 #0aff99;
+}
+
+.cura-page__marker-timeline-chart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.cura-page__marker-timeline-values,
+.cura-page__marker-timeline-labels {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.cura-page__marker-timeline-values span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 24px;
+  color: #fff;
+}
+
+.cura-page__marker-timeline-values span.is-latest {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cura-page__marker-timeline-labels span {
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 15px;
+  color: #c4c4c4;
+}
+
+.cura-page__marker-timeline-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 6px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cura-page__marker-timeline-pin {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 9.4px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid #0f172a;
+  margin-top: -3px;
+  margin-bottom: -3px;
+}
+
+.cura-page__marker-timeline-pin--ok {
+  background: #34d399;
+  box-shadow: 0 0 8px 0 #10b981;
+}
+
+.cura-page__marker-timeline-pin--alert {
+  background: #f7ec33;
+  box-shadow: 0 0 8px 0 #f7ec33;
+}
+
+.cura-page__area-marker--critical .cura-page__marker-timeline-pin--alert {
+  background: #e95d5c;
+  box-shadow: 0 0 8px 0 #e95d5c;
+}
+
+.cura-page__area-marker--optimal .cura-page__marker-timeline-pin--alert,
+.cura-page__area-marker--optimal .cura-page__marker-timeline-pin--ok {
+  background: #0aff99;
+  box-shadow: 0 0 8px 0 #0aff99;
+}
+
+.cura-page__marker-meaning {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.5px;
+  color: #9a9a9a;
+}
+
+.cura-page__marker-meaning strong {
+  font-weight: 700;
+  color: #c4c4c4;
+}
+
+.cura-page__marker-limit {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(236, 72, 153, 0.3);
+  background: rgba(80, 7, 36, 0.2);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.cura-page__marker-limit-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.cura-page__marker-limit-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cura-page__marker-limit-icon img {
+  display: block;
+}
+
+.cura-page__marker-limit-head h4 {
+  margin: 0;
+  padding-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.3px;
+  color: #e95d5c;
+}
+
+.cura-page__marker-limit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 0 0;
+  list-style: none;
+}
+
+.cura-page__marker-limit-list li {
+  position: relative;
+  padding-left: 10px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 15.13px;
+  color: #cbd5e1;
+}
+
+.cura-page__marker-limit-list li::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #64748b;
+}
+
 .cura-page__nutrition-card {
   box-sizing: border-box;
   width: min(100%, 326px);
@@ -1164,9 +2215,13 @@
 
 .cura-page__bot-step-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   width: 100%;
+}
+
+.cura-page__chat-thread--nutrition {
+  gap: 20px;
 }
 
 .cura-page__bot-step-num {
@@ -1244,6 +2299,22 @@
   }
 
   .cura-page__risk-card-title {
+    font-size: 11px;
+  }
+
+  .cura-page__anatomy-col {
+    width: 132px;
+  }
+
+  .cura-page__anatomy-col--left {
+    left: 0;
+  }
+
+  .cura-page__anatomy-col--right {
+    right: 0;
+  }
+
+  .cura-page__area-chip-title {
     font-size: 11px;
   }
 }

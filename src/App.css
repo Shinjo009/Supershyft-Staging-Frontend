@@ -197,9 +197,12 @@ html.app-swipe-back-locked body {
   overflow: hidden !important;
   padding-bottom: 0 !important;
   overscroll-behavior: none;
+  background: #0d0616;
 }
 
 .app-scroll.app-scroll--cura-lock > * {
+  width: 100% !important;
+  max-width: none !important;
   min-height: 100% !important;
   max-height: 100% !important;
   height: 100% !important;

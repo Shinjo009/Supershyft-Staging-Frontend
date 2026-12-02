@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './CuraPage.css';
-import backgroundSrc from '../../images/cura/background.png';
-import backSrc from '../../images/cura/back.svg';
+import backSrc from '../../images/cura/back-figma.svg';
 import plusSrc from '../../images/cura/plus.svg';
 import micSrc from '../../images/cura/mic.svg';
 import sendSrc from '../../images/cura/send.svg';
 import attachSrc from '../../images/cura/attach.svg';
 import bodyFemaleSrc from '../../images/cura/body-female.svg';
 import bodyMaleSrc from '../../images/cura/body-male.svg';
+import bodyWireframeSrc from '../../images/cura/body-wireframe.svg';
 import scoreRingSrc from '../../images/cura/score-ring.svg';
-import nutritionAiSrc from '../../images/cura/nutrition-ai.svg';
-import nutritionWarningSrc from '../../images/cura/nutrition-warning.svg';
-import infoSrc from '../../images/cura/info.svg';
+import ageRingActualSrc from '../../images/cura/age-ring-actual.png';
+import ageRingBioSrc from '../../images/cura/age-ring-bio.png';
+import healthDotSrc from '../../images/cura/dot-cyan.svg';
+import areaBulletSrc from '../../images/cura/area-bullet.svg';
+import bloodDropsSrc from '../../images/cura/blood-drops.svg';
+import arrowDownYellowSrc from '../../images/cura/arrow-down-yellow.svg';
+import arrowDownRedSrc from '../../images/cura/arrow-down-red.svg';
+import markerDividerSrc from '../../images/cura/marker-divider.svg';
+import markerWarningSrc from '../../images/cura/marker-warning.svg';
+import clipboardListSrc from '../../images/cura/clipboard-list.svg';
+import infoSrc from '../../images/cura/info-figma.svg';
 import closeSrc from '../../images/cura/close.svg';
 import { fetchLatestAssessmentReport } from '../../services/reportService';
 import { buildHomeBloodMarkersFromBloodParametersResponse } from '../../components/HomePage/RiskAnalysisSection';
@@ -23,9 +31,20 @@ import {
   getCuraBioAiDemoSummary,
   normalizeCuraGender,
 } from './curaBioAiSummary';
-import { CURA_NUTRITION_DEMO } from './curaNutritionSummary';
+import {
+  buildCuraNutritionReply,
+  buildCuraNutritionSeedMessages,
+  normalizeCuraNutritionReply,
+} from './curaNutritionSummary';
+import { CURA_HEALTH_BODY_DEMO } from './curaHealthBodyDemo';
+import { getCuraHealthAreaDetail } from './curaHealthAreaDetailDemo';
 import { buildCuraFreeChatReply } from './curaFreeChatDemo';
 import CuraOrb from './CuraOrb';
+
+const AREA_MARKER_ARROW = {
+  caution: arrowDownYellowSrc,
+  critical: arrowDownRedSrc,
+};
 
 const CURA_DISCLAIMER_STORAGE_KEY = 'ss_cura_disclaimer_seen';
 
@@ -46,16 +65,25 @@ const markCuraDisclaimerSeen = () => {
 };
 
 const TOPICS = [
-  { id: 'blood-report', title: 'Blood Report', desc: 'Understand markers and trends.', tone: 'blue' },
-  { id: 'bio-ai', title: 'Bio-AI', desc: 'Explore disease risk analysis and insights.', tone: 'purple' },
-  { id: 'nutrition', title: 'Nutrition', desc: 'Explore personalized food guidance.', tone: 'orange' },
-  { id: 'health-body', title: 'Health & Body', desc: "See what's going well and what needs attention.", tone: 'green' },
+  {
+    id: 'health-body',
+    title: 'My Health & Body',
+    desc: 'Discover what your health results mean for you.',
+    tone: 'cyan',
+  },
+  {
+    id: 'nutrition',
+    title: 'Better Nutrition',
+    desc: 'Explore food choices that support your health.',
+    tone: 'violet',
+  },
 ];
 
 const USER_PROMPT_BY_TOPIC = {
   'blood-report': 'Help me understand my latest blood report.',
   'bio-ai': 'Help me understand my latest bio-ai report.',
-  nutrition: 'What should i know about my nutrition?',
+  nutrition: 'What is insulin resistance?',
+  'health-body': CURA_HEALTH_BODY_DEMO.userPrompt,
 };
 
 const RichText = ({ parts }) => (
@@ -67,6 +95,223 @@ const RichText = ({ parts }) => (
     ))}
   </>
 );
+
+const CuraBotReply = ({ reply, onSuggestion, showSuggestions = true }) => {
+  const normalized = normalizeCuraNutritionReply(reply || {});
+  const suggestions = showSuggestions && Array.isArray(normalized.suggestions)
+    ? normalized.suggestions
+    : [];
+  const introParts = (normalized.intro || []).filter((part) => String(part?.text || '').trim());
+
+  return (
+    <div className="cura-page__free-reply">
+      {normalized.type === 'steps' ? (
+        <div className="cura-page__msg cura-page__msg--assistant">
+          <div className="cura-page__bot-bubble cura-page__bot-bubble--steps">
+            {introParts.length ? (
+              <p className="cura-page__bot-intro">
+                <RichText parts={introParts} />
+              </p>
+            ) : null}
+            <div className="cura-page__bot-steps">
+              {(normalized.steps || []).map((step, index) => (
+                <div key={step.id} className="cura-page__bot-step">
+                  <div className="cura-page__bot-step-head">
+                    <span className="cura-page__bot-step-num">{index + 1}</span>
+                    <p className="cura-page__bot-step-title">{step.title}</p>
+                  </div>
+                  {step.body ? <p className="cura-page__bot-step-body">{step.body}</p> : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="cura-page__msg cura-page__msg--assistant">
+          <div className="cura-page__bot-bubble cura-page__bot-bubble--text">
+            {(normalized.paragraphs || []).map((paragraph, paragraphIndex) => (
+              <p key={`bot-p-${paragraphIndex}`}>
+                <RichText parts={paragraph} />
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {suggestions.length > 0 ? (
+        <div className="cura-page__suggestions">
+          {suggestions.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className="cura-page__suggestion"
+              onClick={() => onSuggestion?.(suggestion)}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+const HealthAreaChip = ({ area, onSelect }) => {
+  const stacked = Array.isArray(area.titleLines);
+  return (
+    <button
+      type="button"
+      className={[
+        'cura-page__area-chip',
+        `cura-page__area-chip--${area.tone}`,
+        stacked ? 'cura-page__area-chip--stacked' : '',
+      ].filter(Boolean).join(' ')}
+      style={area.width ? { width: area.width } : undefined}
+      onClick={() => onSelect?.(area.id)}
+    >
+      <span className="cura-page__area-chip-title">
+        {stacked
+          ? area.titleLines.map((line) => (
+            <span key={`${area.id}-${line}`} className="cura-page__area-chip-line">{line}</span>
+          ))
+          : area.title}
+      </span>
+      <span className="cura-page__area-chip-badge">{area.status}</span>
+    </button>
+  );
+};
+
+const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
+  const detail = marker.detail;
+  const arrowSrc = AREA_MARKER_ARROW[marker.tone];
+
+  const handleActivate = () => {
+    if (expanded) {
+      onOpenExplain?.(marker.id);
+      return;
+    }
+    onToggle?.(marker.id);
+  };
+
+  return (
+    <div
+      className={[
+        'cura-page__area-marker',
+        `cura-page__area-marker--${marker.tone}`,
+        expanded ? 'cura-page__area-marker--expanded' : '',
+      ].filter(Boolean).join(' ')}
+    >
+      <button
+        type="button"
+        className="cura-page__area-marker-head"
+        onClick={handleActivate}
+        aria-expanded={expanded}
+      >
+        <div className="cura-page__area-marker-copy">
+          <p className="cura-page__area-marker-name">{marker.name}</p>
+          <p className="cura-page__area-marker-status">{marker.status}</p>
+        </div>
+        <div className="cura-page__area-marker-value">
+          <span className="cura-page__area-marker-score">
+            {arrowSrc ? (
+              <img src={arrowSrc} alt="" width={16} height={16} aria-hidden="true" />
+            ) : null}
+            <strong>{marker.value}</strong>
+          </span>
+          <span className="cura-page__area-marker-unit">{marker.unit}</span>
+        </div>
+      </button>
+
+      {expanded && detail ? (
+        <button
+          type="button"
+          className="cura-page__marker-expand"
+          onClick={() => onOpenExplain?.(marker.id)}
+          aria-label={`Open explanation for ${marker.name}`}
+        >
+          <div className="cura-page__marker-divider" aria-hidden="true">
+            <img src={markerDividerSrc} alt="" width={270} height={1} />
+          </div>
+
+          <div className="cura-page__marker-section">
+            <h3 className="cura-page__marker-section-title">{detail.whatIsTitle}</h3>
+            <ul className="cura-page__area-detail-bullets">
+              {detail.whatIsBullets.map((bullet) => (
+                <li key={bullet}>
+                  <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                  <span>{bullet}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="cura-page__marker-section">
+            <h3 className="cura-page__marker-section-title">{detail.timelineTitle}</h3>
+            <div className="cura-page__marker-timeline">
+              <div className="cura-page__marker-timeline-head">
+                <span>{detail.timelineUnit}</span>
+                <span className={`cura-page__marker-timeline-badge cura-page__marker-timeline-badge--${marker.tone}`}>
+                  <i aria-hidden="true" />
+                  {detail.timelineStatus}
+                </span>
+              </div>
+              <div className="cura-page__marker-timeline-chart">
+                <div className="cura-page__marker-timeline-values">
+                  {detail.timeline.map((point, index) => (
+                    <span
+                      key={`${point.label}-v`}
+                      className={index === detail.timeline.length - 1 ? 'is-latest' : ''}
+                    >
+                      {point.value}
+                    </span>
+                  ))}
+                </div>
+                <div className="cura-page__marker-timeline-track" aria-hidden="true">
+                  {detail.timeline.map((point) => (
+                    <span
+                      key={`${point.label}-pin`}
+                      className={`cura-page__marker-timeline-pin cura-page__marker-timeline-pin--${point.tone}`}
+                    />
+                  ))}
+                </div>
+                <div className="cura-page__marker-timeline-labels">
+                  {detail.timeline.map((point) => (
+                    <span key={`${point.label}-l`}>{point.label}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="cura-page__marker-section">
+            <h3 className="cura-page__marker-section-title">{detail.meaningTitle}</h3>
+            <p className="cura-page__marker-meaning">
+              {(detail.meaningParts || []).map((part, index) => (
+                part.bold
+                  ? <strong key={`m-${index}`}>{part.text}</strong>
+                  : <span key={`m-${index}`}>{part.text}</span>
+              ))}
+            </p>
+          </div>
+
+          <div className="cura-page__marker-limit">
+            <div className="cura-page__marker-limit-head">
+              <span className="cura-page__marker-limit-icon" aria-hidden="true">
+                <img src={markerWarningSrc} alt="" width={16} height={16} />
+              </span>
+              <h4>Limit or avoid</h4>
+            </div>
+            <ul className="cura-page__marker-limit-list">
+              {detail.limitAvoid.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        </button>
+      ) : null}
+    </div>
+  );
+};
 
 const RiskChip = ({ card }) => (
   <div
@@ -100,6 +345,9 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const [draft, setDraft] = useState('');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null);
+  const [activeHealthAreaId, setActiveHealthAreaId] = useState(null);
+  const [activeMarkerId, setActiveMarkerId] = useState(null);
+  const [markerExplainOpen, setMarkerExplainOpen] = useState(false);
   const [bloodSummary, setBloodSummary] = useState(CURA_BLOOD_REPORT_DEMO_SUMMARY);
   const [bloodSummaryStatus, setBloodSummaryStatus] = useState('idle');
   const [freeChatMessages, setFreeChatMessages] = useState([]);
@@ -112,8 +360,17 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const isBloodChat = activeTopicId === 'blood-report';
   const isBioAiChat = activeTopicId === 'bio-ai';
   const isNutritionChat = activeTopicId === 'nutrition';
+  const isHealthBodyChat = activeTopicId === 'health-body';
+  const isHealthAreaDetail = isHealthBodyChat && Boolean(activeHealthAreaId) && !markerExplainOpen;
+  const isMarkerExplain = isHealthBodyChat && Boolean(activeHealthAreaId) && markerExplainOpen && Boolean(activeMarkerId);
   const isFreeChat = activeTopicId === 'free-chat';
-  const isChat = isBloodChat || isBioAiChat || isNutritionChat || isFreeChat;
+  const isChat = isBloodChat || isBioAiChat || isNutritionChat || isHealthBodyChat || isFreeChat;
+  const healthBody = CURA_HEALTH_BODY_DEMO;
+  const healthAreaDetail = (isHealthAreaDetail || isMarkerExplain)
+    ? getCuraHealthAreaDetail(activeHealthAreaId)
+    : null;
+  const activeMarker = healthAreaDetail?.markers?.find((marker) => marker.id === activeMarkerId) || null;
+  const markerExplain = activeMarker?.detail?.explain || null;
   const bioAiSummary = useMemo(() => getCuraBioAiDemoSummary(genderKey), [genderKey]);
   const bodySrc = genderKey === 'male' ? bodyMaleSrc : bodyFemaleSrc;
   const bodyWidth = genderKey === 'male' ? 137 : 111;
@@ -185,12 +442,12 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
     if (!isChat || !chatScrollRef.current) {
       return;
     }
-    if (isFreeChat) {
+    if (isFreeChat || isNutritionChat) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
       return;
     }
     chatScrollRef.current.scrollTop = 0;
-  }, [isChat, isFreeChat, activeTopicId, bloodSummaryStatus, genderKey, freeChatMessages]);
+  }, [isChat, isFreeChat, isNutritionChat, activeTopicId, activeHealthAreaId, activeMarkerId, markerExplainOpen, bloodSummaryStatus, genderKey, freeChatMessages]);
 
   const handleAttachFiles = () => {
     setAttachMenuOpen(false);
@@ -203,13 +460,18 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       return;
     }
 
+    const stayOnNutrition = activeTopicId === 'nutrition';
     setAttachMenuOpen(false);
-    setActiveTopicId('free-chat');
+    if (!stayOnNutrition) {
+      setActiveTopicId('free-chat');
+    }
     setDraft('');
 
     setFreeChatMessages((prev) => {
       const exchangeIndex = prev.filter((item) => item.role === 'assistant').length;
-      const reply = buildCuraFreeChatReply(text, exchangeIndex);
+      const reply = stayOnNutrition
+        ? buildCuraNutritionReply(text, exchangeIndex)
+        : buildCuraFreeChatReply(text, exchangeIndex);
       return [
         ...prev,
         { id: `user-${Date.now()}`, role: 'user', text },
@@ -223,8 +485,25 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   };
 
   const handleBack = () => {
+    if (markerExplainOpen) {
+      setMarkerExplainOpen(false);
+      return;
+    }
+    if (activeMarkerId) {
+      setActiveMarkerId(null);
+      return;
+    }
+    if (activeHealthAreaId) {
+      setActiveHealthAreaId(null);
+      setActiveMarkerId(null);
+      setMarkerExplainOpen(false);
+      return;
+    }
     if (activeTopicId) {
       setActiveTopicId(null);
+      setActiveHealthAreaId(null);
+      setActiveMarkerId(null);
+      setMarkerExplainOpen(false);
       setAttachMenuOpen(false);
       setBloodSummary(CURA_BLOOD_REPORT_DEMO_SUMMARY);
       setBloodSummaryStatus('idle');
@@ -238,11 +517,46 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
     if (disclaimerOpen) {
       return;
     }
-    if (topicId === 'blood-report' || topicId === 'bio-ai' || topicId === 'nutrition') {
+    if (
+      topicId === 'blood-report'
+      || topicId === 'bio-ai'
+      || topicId === 'nutrition'
+      || topicId === 'health-body'
+    ) {
       setActiveTopicId(topicId);
+      setActiveHealthAreaId(null);
+      setActiveMarkerId(null);
+      setMarkerExplainOpen(false);
       setAttachMenuOpen(false);
-      setFreeChatMessages([]);
+      setFreeChatMessages(
+        topicId === 'nutrition' ? buildCuraNutritionSeedMessages() : [],
+      );
     }
+  };
+
+  const handleHealthAreaSelect = (areaId) => {
+    if (disclaimerOpen) {
+      return;
+    }
+    setActiveHealthAreaId(areaId);
+    setActiveMarkerId(null);
+    setMarkerExplainOpen(false);
+  };
+
+  const handleMarkerToggle = (markerId) => {
+    if (disclaimerOpen) {
+      return;
+    }
+    setMarkerExplainOpen(false);
+    setActiveMarkerId((current) => (current === markerId ? null : markerId));
+  };
+
+  const handleMarkerExplainOpen = (markerId) => {
+    if (disclaimerOpen) {
+      return;
+    }
+    setActiveMarkerId(markerId);
+    setMarkerExplainOpen(true);
   };
 
   const dismissDisclaimer = () => {
@@ -255,7 +569,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
 
   return (
     <div className={`cura-page${isChat ? ' cura-page--chat' : ''}`}>
-      <img className="cura-page__bg" src={backgroundSrc} alt="" aria-hidden="true" />
+      <div className="cura-page__bg" aria-hidden="true" />
 
       <header className="cura-page__header">
         <div className="cura-page__header-left">
@@ -269,7 +583,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
             <img src={micSrc} alt="" width={18} height={18} />
           </button>
         ) : null}
-        {!isChat ? (
+        {!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain ? (
           <button
             type="button"
             className="cura-page__header-info"
@@ -418,131 +732,299 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
         </div>
       ) : null}
 
-      {isNutritionChat ? (
+      {isMarkerExplain && markerExplain ? (
         <div className="cura-page__chat" ref={chatScrollRef}>
-          <div className="cura-page__chat-thread">
+          <div className="cura-page__chat-thread cura-page__chat-thread--marker-explain">
             <div className="cura-page__msg cura-page__msg--user">
-              <p>{USER_PROMPT_BY_TOPIC.nutrition}</p>
+              <p>{markerExplain.userPrompt}</p>
             </div>
 
             <div className="cura-page__msg cura-page__msg--assistant">
-              <div className="cura-page__nutrition-card">
-                <div className="cura-page__nutrition-intro">
-                  <h2 className="cura-page__nutrition-title">{CURA_NUTRITION_DEMO.title}</h2>
-                  <p className="cura-page__nutrition-sub">{CURA_NUTRITION_DEMO.subtitle}</p>
-                </div>
+              <div className="cura-page__marker-explain-card">
+                <p className="cura-page__marker-explain-summary">
+                  {(markerExplain.summaryParts || []).map((part, index) => (
+                    part.bold
+                      ? <strong key={`ex-s-${index}`}>{part.text}</strong>
+                      : (
+                        <span
+                          key={`ex-s-${index}`}
+                          className={part.muted ? 'cura-page__marker-explain-muted' : undefined}
+                        >
+                          {part.text}
+                        </span>
+                      )
+                  ))}
+                </p>
 
-                <div className="cura-page__nutrition-section-head">
-                  <img src={nutritionAiSrc} alt="" width={24} height={24} aria-hidden="true" />
-                  <h3 className="cura-page__nutrition-section-title">Recommended Foods</h3>
-                </div>
-
-                <div className="cura-page__nutrition-groups">
-                  {CURA_NUTRITION_DEMO.recommended.map((group) => (
-                    <div key={group.id} className="cura-page__nutrition-group">
-                      <p className="cura-page__nutrition-group-title" style={{ color: group.color }}>
-                        {group.title}
-                      </p>
-                      <p className="cura-page__nutrition-group-desc">{group.description}</p>
+                <div className="cura-page__marker-explain-steps">
+                  {markerExplain.steps.map((step, index) => (
+                    <div key={step.title} className="cura-page__marker-explain-step">
+                      <div className="cura-page__marker-explain-step-head">
+                        <span className="cura-page__marker-explain-step-num">{index + 1}</span>
+                        <h3>{step.title}</h3>
+                      </div>
+                      <p>{step.body}</p>
                     </div>
                   ))}
                 </div>
 
-                <div className="cura-page__nutrition-limit">
-                  <div className="cura-page__nutrition-limit-head">
-                    <span className="cura-page__nutrition-limit-icon" aria-hidden="true">
-                      <img src={nutritionWarningSrc} alt="" width={16} height={16} />
+                <div className="cura-page__marker-explain-next">
+                  <div className="cura-page__marker-explain-next-head">
+                    <span className="cura-page__marker-explain-next-icon" aria-hidden="true">
+                      <img src={clipboardListSrc} alt="" width={20} height={20} />
                     </span>
-                    <h3 className="cura-page__nutrition-limit-title">Limit or avoid</h3>
+                    <h3>{markerExplain.nextStepsTitle}</h3>
                   </div>
-                  <ul className="cura-page__nutrition-limit-list">
-                    {CURA_NUTRITION_DEMO.limitAvoid.map((item) => (
-                      <li key={item}>{item}</li>
+                  <ul className="cura-page__area-detail-bullets">
+                    {markerExplain.nextSteps.map((item) => (
+                      <li key={item}>
+                        <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                        <span>{item}</span>
+                      </li>
                     ))}
                   </ul>
                 </div>
+
+                <p className="cura-page__marker-explain-closing">{markerExplain.closing}</p>
               </div>
             </div>
           </div>
         </div>
       ) : null}
 
-      {isFreeChat ? (
+      {isHealthBodyChat && isHealthAreaDetail && healthAreaDetail ? (
         <div className="cura-page__chat" ref={chatScrollRef}>
-          <div className="cura-page__chat-thread">
-            {freeChatMessages.map((message) => {
-              if (message.role === 'user') {
-                return (
-                  <div key={message.id} className="cura-page__msg cura-page__msg--user">
-                    <p>{message.text}</p>
-                  </div>
-                );
-              }
+          <div className="cura-page__chat-thread cura-page__chat-thread--health-area">
+            <div className="cura-page__msg cura-page__msg--user">
+              <p>{healthAreaDetail.userPrompt}</p>
+            </div>
 
-              const reply = message.reply || {};
-              return (
-                <div key={message.id} className="cura-page__free-reply">
-                  {reply.type === 'steps' ? (
-                    <div className="cura-page__msg cura-page__msg--assistant">
-                      <div className="cura-page__bot-bubble cura-page__bot-bubble--steps">
-                        <p className="cura-page__bot-intro">
-                          <RichText parts={reply.intro} />
-                        </p>
-                        <div className="cura-page__bot-steps">
-                          {(reply.steps || []).map((step, index) => (
-                            <div key={step.id} className="cura-page__bot-step">
-                              <div className="cura-page__bot-step-head">
-                                <span className="cura-page__bot-step-num">{index + 1}</span>
-                                <p className="cura-page__bot-step-title">{step.title}</p>
-                              </div>
-                              <p className="cura-page__bot-step-body">{step.body}</p>
-                            </div>
-                          ))}
-                        </div>
+            <div className="cura-page__msg cura-page__msg--assistant">
+              <div className="cura-page__area-detail-card">
+                <h2 className="cura-page__area-detail-title">{healthAreaDetail.title}</h2>
+
+                <ul className="cura-page__area-detail-bullets">
+                  {healthAreaDetail.bullets.map((bullet) => (
+                    <li key={bullet}>
+                      <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="cura-page__area-detail-report">
+                  <span className="cura-page__area-detail-report-icon" aria-hidden="true">
+                    <img src={bloodDropsSrc} alt="" width={21.5} height={21.5} />
+                  </span>
+                  <div className="cura-page__area-detail-report-copy">
+                    <p className="cura-page__area-detail-report-title">From your blood report</p>
+                    <p className="cura-page__area-detail-report-hint">Tap to expand</p>
+                  </div>
+                </div>
+
+                <div className="cura-page__area-detail-markers">
+                  {healthAreaDetail.markers.map((marker) => (
+                    <AreaMarkerCard
+                      key={marker.id}
+                      marker={marker}
+                      expanded={activeMarkerId === marker.id}
+                      onToggle={handleMarkerToggle}
+                      onOpenExplain={handleMarkerExplainOpen}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="cura-page__suggestions cura-page__suggestions--health">
+              {healthAreaDetail.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className="cura-page__suggestion"
+                  onClick={() => sendFreeChatMessage(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isHealthBodyChat && !isHealthAreaDetail && !isMarkerExplain ? (
+        <div className="cura-page__chat" ref={chatScrollRef}>
+          <div className="cura-page__chat-thread cura-page__chat-thread--health">
+            <div className="cura-page__msg cura-page__msg--user">
+              <p>{healthBody.userPrompt}</p>
+            </div>
+
+            <div className="cura-page__msg cura-page__msg--assistant">
+              <div className="cura-page__age-card">
+                <div className="cura-page__age-intro">
+                  <h2 className="cura-page__age-title">Your age, beyond birthdays.</h2>
+                  <p className="cura-page__age-sub">
+                    Your real age is based on your birth-date, whereas your
+                    {' '}
+                    <strong>Bio Age</strong>
+                    {' '}
+                    reflects how healthy your body’s energy and processes look in your reports.
+                  </p>
+                </div>
+
+                <div className="cura-page__age-compare">
+                  <div className="cura-page__age-compare-labels" aria-hidden="true">
+                    <span className="cura-page__age-label cura-page__age-label--actual">Actual Age</span>
+                    <span className="cura-page__age-vs">vs</span>
+                    <span className="cura-page__age-label cura-page__age-label--bio">Bio Age</span>
+                  </div>
+
+                  <div className="cura-page__age-rings">
+                    <div className="cura-page__age-ring cura-page__age-ring--actual">
+                      <img
+                        className="cura-page__age-ring-asset"
+                        src={ageRingActualSrc}
+                        alt=""
+                        width={134}
+                        height={134}
+                        aria-hidden="true"
+                      />
+                      <div className="cura-page__age-ring-value">
+                        <span>{healthBody.actualAge}</span>
+                        <small>Years</small>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div className="cura-page__msg cura-page__msg--assistant">
-                        <div className="cura-page__bot-bubble cura-page__bot-bubble--text">
-                          {(reply.paragraphs || []).map((paragraph, paragraphIndex) => (
-                            <p key={`${message.id}-p-${paragraphIndex}`}>
-                              <RichText parts={paragraph} />
-                            </p>
-                          ))}
-                        </div>
+                    <div className="cura-page__age-ring cura-page__age-ring--bio">
+                      <img
+                        className="cura-page__age-ring-asset"
+                        src={ageRingBioSrc}
+                        alt=""
+                        width={134}
+                        height={134}
+                        aria-hidden="true"
+                      />
+                      <div className="cura-page__age-ring-value">
+                        <span>{healthBody.bioAge}</span>
+                        <small>Years</small>
                       </div>
-                      {Array.isArray(reply.suggestions) && reply.suggestions.length > 0 ? (
-                        <div className="cura-page__suggestions">
-                          {reply.suggestions.map((suggestion) => (
-                            <button
-                              key={suggestion}
-                              type="button"
-                              className="cura-page__suggestion"
-                              onClick={() => sendFreeChatMessage(suggestion)}
-                            >
-                              {suggestion}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
-                  )}
+                    </div>
+                  </div>
+
+                  <p className="cura-page__age-summary">
+                    Your Bio Age is
+                    {' '}
+                    <strong>{`${healthBody.ageDeltaYears} years`}</strong>
+                    {' '}
+                    lesser than your Actual Age! This means your body is Healthy.
+                  </p>
                 </div>
-              );
-            })}
+
+                <div className="cura-page__age-meta">
+                  <button type="button" className="cura-page__age-link">
+                    <img src={healthDotSrc} alt="" width={5} height={5} aria-hidden="true" />
+                    <span>What’s behind my Bio Age?</span>
+                  </button>
+                  <p>{`Bio-AI Health Assessment from ${healthBody.assessmentDate}.`}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="cura-page__health-snapshot">
+              <div className="cura-page__snapshot-head cura-page__snapshot-head--health">
+                <h3 className="cura-page__snapshot-title">
+                  Your
+                  {' '}
+                  <span>Health Snapshot</span>
+                </h3>
+                <span className="cura-page__snapshot-date">{healthBody.snapshotDate}</span>
+              </div>
+              <p className="cura-page__snapshot-hint">
+                Tap on any of the cards to explore in depth about your health areas.
+              </p>
+            </div>
+
+            <div className="cura-page__anatomy">
+              <div className="cura-page__anatomy-glow" aria-hidden="true" />
+              <div className="cura-page__anatomy-body" aria-hidden="true">
+                <img src={bodyWireframeSrc} alt="" width={137} height={437} />
+              </div>
+              <div className="cura-page__anatomy-col cura-page__anatomy-col--left">
+                {healthBody.leftAreas.map((area) => (
+                  <HealthAreaChip
+                    key={area.id}
+                    area={area}
+                    onSelect={handleHealthAreaSelect}
+                  />
+                ))}
+              </div>
+              <div className="cura-page__anatomy-col cura-page__anatomy-col--right">
+                {healthBody.rightAreas.map((area) => (
+                  <HealthAreaChip
+                    key={area.id}
+                    area={area}
+                    onSelect={handleHealthAreaSelect}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="cura-page__suggestions cura-page__suggestions--health">
+              {healthBody.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className="cura-page__suggestion"
+                  onClick={() => sendFreeChatMessage(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isNutritionChat || isFreeChat ? (
+        <div className="cura-page__chat" ref={chatScrollRef}>
+          <div className="cura-page__chat-thread cura-page__chat-thread--nutrition">
+            {(() => {
+              const lastAssistantId = [...freeChatMessages]
+                .reverse()
+                .find((item) => item.role === 'assistant')
+                ?.id;
+
+              return freeChatMessages.map((message) => {
+                if (message.role === 'user') {
+                  return (
+                    <div key={message.id} className="cura-page__msg cura-page__msg--user">
+                      <p>{message.text}</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <CuraBotReply
+                    key={message.id}
+                    reply={message.reply}
+                    onSuggestion={sendFreeChatMessage}
+                    showSuggestions={message.id === lastAssistantId}
+                  />
+                );
+              });
+            })()}
           </div>
         </div>
       ) : null}
 
       {!isChat ? (
         <div className="cura-page__body">
-          <div className="cura-page__hero">
-            <h2 className="cura-page__hello">{`Hello ${name}!`}</h2>
-            <p className="cura-page__sub">How can I help you understand your health better?</p>
+          <div className="cura-page__orb-stage">
+            <div className="cura-page__hero">
+              <h2 className="cura-page__hello">{`Hello ${name}!`}</h2>
+              <p className="cura-page__sub">How can I help you understand your health better?</p>
+            </div>
+            <CuraOrb />
           </div>
-
-          <CuraOrb />
 
           <div className="cura-page__topics">
             {TOPICS.map((topic) => (
@@ -613,8 +1095,16 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
             type="text"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder={isChat ? 'Ask about your health…' : 'Ask CURA about your health…'}
-            aria-label={isChat ? 'Ask about your health' : 'Ask CURA about your health'}
+            placeholder={
+              !isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain
+                ? 'Ask CURA about your health…'
+                : 'Ask about your health…'
+            }
+            aria-label={
+              !isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain
+                ? 'Ask CURA about your health'
+                : 'Ask about your health'
+            }
             disabled={disclaimerOpen}
           />
           <button type="button" className="cura-page__mic" aria-label="Voice" disabled={disclaimerOpen}>
@@ -625,16 +1115,16 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
           </button>
         </div>
 
-        {isChat ? (
-          <p className="cura-page__disclaimer">*Cura is not an expert in medical/diagnostic fields</p>
-        ) : (
+        {!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain ? (
           <p className="cura-page__disclaimer cura-page__disclaimer--home">
             An AI-powered health information chatbot, not a doctor/medical professional.
           </p>
+        ) : (
+          <p className="cura-page__disclaimer">*Cura is not an expert in medical/diagnostic fields</p>
         )}
       </form>
 
-      {disclaimerOpen && !isChat ? (
+      {disclaimerOpen && (!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain) ? (
         <div className="cura-page__disclaimer-overlay" role="presentation">
           <div
             className="cura-page__disclaimer-card"
