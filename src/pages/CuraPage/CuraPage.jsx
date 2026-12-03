@@ -347,7 +347,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const [activeTopicId, setActiveTopicId] = useState(null);
   const [activeHealthAreaId, setActiveHealthAreaId] = useState(null);
   const [activeMarkerId, setActiveMarkerId] = useState(null);
-  const [markerExplainOpen, setMarkerExplainOpen] = useState(false);
+  const [healthDepthMessages, setHealthDepthMessages] = useState([]);
   const [bloodSummary, setBloodSummary] = useState(CURA_BLOOD_REPORT_DEMO_SUMMARY);
   const [bloodSummaryStatus, setBloodSummaryStatus] = useState('idle');
   const [freeChatMessages, setFreeChatMessages] = useState([]);
@@ -361,16 +361,10 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const isBioAiChat = activeTopicId === 'bio-ai';
   const isNutritionChat = activeTopicId === 'nutrition';
   const isHealthBodyChat = activeTopicId === 'health-body';
-  const isHealthAreaDetail = isHealthBodyChat && Boolean(activeHealthAreaId) && !markerExplainOpen;
-  const isMarkerExplain = isHealthBodyChat && Boolean(activeHealthAreaId) && markerExplainOpen && Boolean(activeMarkerId);
   const isFreeChat = activeTopicId === 'free-chat';
   const isChat = isBloodChat || isBioAiChat || isNutritionChat || isHealthBodyChat || isFreeChat;
   const healthBody = CURA_HEALTH_BODY_DEMO;
-  const healthAreaDetail = (isHealthAreaDetail || isMarkerExplain)
-    ? getCuraHealthAreaDetail(activeHealthAreaId)
-    : null;
-  const activeMarker = healthAreaDetail?.markers?.find((marker) => marker.id === activeMarkerId) || null;
-  const markerExplain = activeMarker?.detail?.explain || null;
+  const lastHealthDepth = healthDepthMessages.at(-1) ?? null;
   const bioAiSummary = useMemo(() => getCuraBioAiDemoSummary(genderKey), [genderKey]);
   const bodySrc = genderKey === 'male' ? bodyMaleSrc : bodyFemaleSrc;
   const bodyWidth = genderKey === 'male' ? 137 : 111;
@@ -442,12 +436,22 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
     if (!isChat || !chatScrollRef.current) {
       return;
     }
-    if (isFreeChat || isNutritionChat) {
+    if (isFreeChat || isNutritionChat || isHealthBodyChat) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
       return;
     }
     chatScrollRef.current.scrollTop = 0;
-  }, [isChat, isFreeChat, isNutritionChat, activeTopicId, activeHealthAreaId, activeMarkerId, markerExplainOpen, bloodSummaryStatus, genderKey, freeChatMessages]);
+  }, [
+    isChat,
+    isFreeChat,
+    isNutritionChat,
+    isHealthBodyChat,
+    activeTopicId,
+    bloodSummaryStatus,
+    genderKey,
+    freeChatMessages,
+    healthDepthMessages,
+  ]);
 
   const handleAttachFiles = () => {
     setAttachMenuOpen(false);
@@ -460,16 +464,16 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       return;
     }
 
-    const stayOnNutrition = activeTopicId === 'nutrition';
+    const stayInTopic = activeTopicId === 'nutrition' || activeTopicId === 'health-body';
     setAttachMenuOpen(false);
-    if (!stayOnNutrition) {
+    if (!stayInTopic) {
       setActiveTopicId('free-chat');
     }
     setDraft('');
 
     setFreeChatMessages((prev) => {
       const exchangeIndex = prev.filter((item) => item.role === 'assistant').length;
-      const reply = stayOnNutrition
+      const reply = activeTopicId === 'nutrition'
         ? buildCuraNutritionReply(text, exchangeIndex)
         : buildCuraFreeChatReply(text, exchangeIndex);
       return [
@@ -485,25 +489,25 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   };
 
   const handleBack = () => {
-    if (markerExplainOpen) {
-      setMarkerExplainOpen(false);
-      return;
-    }
-    if (activeMarkerId) {
+    if (isHealthBodyChat && activeMarkerId) {
       setActiveMarkerId(null);
       return;
     }
-    if (activeHealthAreaId) {
-      setActiveHealthAreaId(null);
-      setActiveMarkerId(null);
-      setMarkerExplainOpen(false);
+    if (isHealthBodyChat && healthDepthMessages.length > 0) {
+      setHealthDepthMessages((prev) => {
+        const next = prev.slice(0, -1);
+        const last = next[next.length - 1] || null;
+        setActiveHealthAreaId(last?.areaId || null);
+        setActiveMarkerId(null);
+        return next;
+      });
       return;
     }
     if (activeTopicId) {
       setActiveTopicId(null);
       setActiveHealthAreaId(null);
       setActiveMarkerId(null);
-      setMarkerExplainOpen(false);
+      setHealthDepthMessages([]);
       setAttachMenuOpen(false);
       setBloodSummary(CURA_BLOOD_REPORT_DEMO_SUMMARY);
       setBloodSummaryStatus('idle');
@@ -526,7 +530,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       setActiveTopicId(topicId);
       setActiveHealthAreaId(null);
       setActiveMarkerId(null);
-      setMarkerExplainOpen(false);
+      setHealthDepthMessages([]);
       setAttachMenuOpen(false);
       setFreeChatMessages(
         topicId === 'nutrition' ? buildCuraNutritionSeedMessages() : [],
@@ -540,23 +544,37 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
     }
     setActiveHealthAreaId(areaId);
     setActiveMarkerId(null);
-    setMarkerExplainOpen(false);
+    setHealthDepthMessages((prev) => [
+      ...prev,
+      {
+        id: `health-area-${areaId}-${Date.now()}`,
+        type: 'area',
+        areaId,
+      },
+    ]);
   };
 
   const handleMarkerToggle = (markerId) => {
     if (disclaimerOpen) {
       return;
     }
-    setMarkerExplainOpen(false);
     setActiveMarkerId((current) => (current === markerId ? null : markerId));
   };
 
   const handleMarkerExplainOpen = (markerId) => {
-    if (disclaimerOpen) {
+    if (disclaimerOpen || !activeHealthAreaId) {
       return;
     }
     setActiveMarkerId(markerId);
-    setMarkerExplainOpen(true);
+    setHealthDepthMessages((prev) => [
+      ...prev,
+      {
+        id: `marker-explain-${markerId}-${Date.now()}`,
+        type: 'explain',
+        areaId: activeHealthAreaId,
+        markerId,
+      },
+    ]);
   };
 
   const dismissDisclaimer = () => {
@@ -583,7 +601,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
             <img src={micSrc} alt="" width={18} height={18} />
           </button>
         ) : null}
-        {!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain ? (
+        {!isChat || isHealthBodyChat ? (
           <button
             type="button"
             className="cura-page__header-info"
@@ -732,127 +750,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
         </div>
       ) : null}
 
-      {isMarkerExplain && markerExplain ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
-          <div className="cura-page__chat-thread cura-page__chat-thread--marker-explain">
-            <div className="cura-page__msg cura-page__msg--user">
-              <p>{markerExplain.userPrompt}</p>
-            </div>
-
-            <div className="cura-page__msg cura-page__msg--assistant">
-              <div className="cura-page__marker-explain-card">
-                <p className="cura-page__marker-explain-summary">
-                  {(markerExplain.summaryParts || []).map((part, index) => (
-                    part.bold
-                      ? <strong key={`ex-s-${index}`}>{part.text}</strong>
-                      : (
-                        <span
-                          key={`ex-s-${index}`}
-                          className={part.muted ? 'cura-page__marker-explain-muted' : undefined}
-                        >
-                          {part.text}
-                        </span>
-                      )
-                  ))}
-                </p>
-
-                <div className="cura-page__marker-explain-steps">
-                  {markerExplain.steps.map((step, index) => (
-                    <div key={step.title} className="cura-page__marker-explain-step">
-                      <div className="cura-page__marker-explain-step-head">
-                        <span className="cura-page__marker-explain-step-num">{index + 1}</span>
-                        <h3>{step.title}</h3>
-                      </div>
-                      <p>{step.body}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="cura-page__marker-explain-next">
-                  <div className="cura-page__marker-explain-next-head">
-                    <span className="cura-page__marker-explain-next-icon" aria-hidden="true">
-                      <img src={clipboardListSrc} alt="" width={20} height={20} />
-                    </span>
-                    <h3>{markerExplain.nextStepsTitle}</h3>
-                  </div>
-                  <ul className="cura-page__area-detail-bullets">
-                    {markerExplain.nextSteps.map((item) => (
-                      <li key={item}>
-                        <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <p className="cura-page__marker-explain-closing">{markerExplain.closing}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {isHealthBodyChat && isHealthAreaDetail && healthAreaDetail ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
-          <div className="cura-page__chat-thread cura-page__chat-thread--health-area">
-            <div className="cura-page__msg cura-page__msg--user">
-              <p>{healthAreaDetail.userPrompt}</p>
-            </div>
-
-            <div className="cura-page__msg cura-page__msg--assistant">
-              <div className="cura-page__area-detail-card">
-                <h2 className="cura-page__area-detail-title">{healthAreaDetail.title}</h2>
-
-                <ul className="cura-page__area-detail-bullets">
-                  {healthAreaDetail.bullets.map((bullet) => (
-                    <li key={bullet}>
-                      <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
-                      <span>{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="cura-page__area-detail-report">
-                  <span className="cura-page__area-detail-report-icon" aria-hidden="true">
-                    <img src={bloodDropsSrc} alt="" width={21.5} height={21.5} />
-                  </span>
-                  <div className="cura-page__area-detail-report-copy">
-                    <p className="cura-page__area-detail-report-title">From your blood report</p>
-                    <p className="cura-page__area-detail-report-hint">Tap to expand</p>
-                  </div>
-                </div>
-
-                <div className="cura-page__area-detail-markers">
-                  {healthAreaDetail.markers.map((marker) => (
-                    <AreaMarkerCard
-                      key={marker.id}
-                      marker={marker}
-                      expanded={activeMarkerId === marker.id}
-                      onToggle={handleMarkerToggle}
-                      onOpenExplain={handleMarkerExplainOpen}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="cura-page__suggestions cura-page__suggestions--health">
-              {healthAreaDetail.suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className="cura-page__suggestion"
-                  onClick={() => sendFreeChatMessage(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {isHealthBodyChat && !isHealthAreaDetail && !isMarkerExplain ? (
+      {isHealthBodyChat ? (
         <div className="cura-page__chat" ref={chatScrollRef}>
           <div className="cura-page__chat-thread cura-page__chat-thread--health">
             <div className="cura-page__msg cura-page__msg--user">
@@ -970,18 +868,184 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
               </div>
             </div>
 
-            <div className="cura-page__suggestions cura-page__suggestions--health">
-              {healthBody.suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className="cura-page__suggestion"
-                  onClick={() => sendFreeChatMessage(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
+            {healthDepthMessages.length === 0 && freeChatMessages.length === 0 ? (
+              <div className="cura-page__suggestions cura-page__suggestions--health">
+                {healthBody.suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="cura-page__suggestion"
+                    onClick={() => sendFreeChatMessage(suggestion)}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {healthDepthMessages.map((entry) => {
+              const areaDetail = getCuraHealthAreaDetail(entry.areaId);
+              if (!areaDetail) {
+                return null;
+              }
+
+              if (entry.type === 'area') {
+                const isLatestDepth = lastHealthDepth?.id === entry.id;
+                return (
+                  <React.Fragment key={entry.id}>
+                    <div className="cura-page__msg cura-page__msg--user">
+                      <p>{areaDetail.userPrompt}</p>
+                    </div>
+
+                    <div className="cura-page__msg cura-page__msg--assistant">
+                      <div className="cura-page__area-detail-card">
+                        <h2 className="cura-page__area-detail-title">{areaDetail.title}</h2>
+
+                        <ul className="cura-page__area-detail-bullets">
+                          {areaDetail.bullets.map((bullet) => (
+                            <li key={bullet}>
+                              <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                              <span>{bullet}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="cura-page__area-detail-report">
+                          <span className="cura-page__area-detail-report-icon" aria-hidden="true">
+                            <img src={bloodDropsSrc} alt="" width={21.5} height={21.5} />
+                          </span>
+                          <div className="cura-page__area-detail-report-copy">
+                            <p className="cura-page__area-detail-report-title">From your blood report</p>
+                            <p className="cura-page__area-detail-report-hint">Tap to expand</p>
+                          </div>
+                        </div>
+
+                        <div className="cura-page__area-detail-markers">
+                          {areaDetail.markers.map((marker) => (
+                            <AreaMarkerCard
+                              key={`${entry.id}-${marker.id}`}
+                              marker={marker}
+                              expanded={isLatestDepth && activeMarkerId === marker.id}
+                              onToggle={isLatestDepth ? handleMarkerToggle : undefined}
+                              onOpenExplain={isLatestDepth ? handleMarkerExplainOpen : undefined}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isLatestDepth && freeChatMessages.length === 0 ? (
+                      <div className="cura-page__suggestions cura-page__suggestions--health">
+                        {areaDetail.suggestions.map((suggestion) => (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            className="cura-page__suggestion"
+                            onClick={() => sendFreeChatMessage(suggestion)}
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </React.Fragment>
+                );
+              }
+
+              if (entry.type === 'explain') {
+                const marker = areaDetail.markers.find((item) => item.id === entry.markerId);
+                const explain = marker?.detail?.explain;
+                if (!explain) {
+                  return null;
+                }
+
+                return (
+                  <React.Fragment key={entry.id}>
+                    <div className="cura-page__msg cura-page__msg--user">
+                      <p>{explain.userPrompt}</p>
+                    </div>
+
+                    <div className="cura-page__msg cura-page__msg--assistant">
+                      <div className="cura-page__marker-explain-card">
+                        <p className="cura-page__marker-explain-summary">
+                          {(explain.summaryParts || []).map((part, index) => (
+                            part.bold
+                              ? <strong key={`${entry.id}-ex-s-${index}`}>{part.text}</strong>
+                              : (
+                                <span
+                                  key={`${entry.id}-ex-s-${index}`}
+                                  className={part.muted ? 'cura-page__marker-explain-muted' : undefined}
+                                >
+                                  {part.text}
+                                </span>
+                              )
+                          ))}
+                        </p>
+
+                        <div className="cura-page__marker-explain-steps">
+                          {explain.steps.map((step, index) => (
+                            <div key={`${entry.id}-${step.title}`} className="cura-page__marker-explain-step">
+                              <div className="cura-page__marker-explain-step-head">
+                                <span className="cura-page__marker-explain-step-num">{index + 1}</span>
+                                <h3>{step.title}</h3>
+                              </div>
+                              <p>{step.body}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="cura-page__marker-explain-next">
+                          <div className="cura-page__marker-explain-next-head">
+                            <span className="cura-page__marker-explain-next-icon" aria-hidden="true">
+                              <img src={clipboardListSrc} alt="" width={20} height={20} />
+                            </span>
+                            <h3>{explain.nextStepsTitle}</h3>
+                          </div>
+                          <ul className="cura-page__area-detail-bullets">
+                            {explain.nextSteps.map((item) => (
+                              <li key={`${entry.id}-${item}`}>
+                                <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <p className="cura-page__marker-explain-closing">{explain.closing}</p>
+                      </div>
+                    </div>
+                  </React.Fragment>
+                );
+              }
+
+              return null;
+            })}
+
+            {(() => {
+              const lastAssistantId = [...freeChatMessages]
+                .reverse()
+                .find((item) => item.role === 'assistant')
+                ?.id;
+
+              return freeChatMessages.map((message) => {
+                if (message.role === 'user') {
+                  return (
+                    <div key={message.id} className="cura-page__msg cura-page__msg--user">
+                      <p>{message.text}</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <CuraBotReply
+                    key={message.id}
+                    reply={message.reply}
+                    onSuggestion={sendFreeChatMessage}
+                    showSuggestions={message.id === lastAssistantId}
+                  />
+                );
+              });
+            })()}
           </div>
         </div>
       ) : null}
@@ -1098,12 +1162,12 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={
-              !isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain
+              !isChat || isHealthBodyChat
                 ? 'Ask CURA about your health…'
                 : 'Ask about your health…'
             }
             aria-label={
-              !isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain
+              !isChat || isHealthBodyChat
                 ? 'Ask CURA about your health'
                 : 'Ask about your health'
             }
@@ -1117,7 +1181,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
           </button>
         </div>
 
-        {!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain ? (
+        {!isChat || isHealthBodyChat ? (
           <p className="cura-page__disclaimer cura-page__disclaimer--home">
             An AI-powered health information chatbot, not a doctor/medical professional.
           </p>
@@ -1126,7 +1190,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
         )}
       </form>
 
-      {disclaimerOpen && (!isChat || isHealthBodyChat || isHealthAreaDetail || isMarkerExplain) ? (
+      {disclaimerOpen && (!isChat || isHealthBodyChat) ? (
         <div className="cura-page__disclaimer-overlay" role="presentation">
           <div
             className="cura-page__disclaimer-card"
