@@ -1,9 +1,10 @@
-<svg width="134" height="134" viewBox="0 0 134 134" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <g filter="url(#curaBioGlow)">
-    <circle cx="67" cy="67" r="37" fill="url(#curaBioFill)"/>
+<svg width="134" height="134" viewBox="0 0 134 134" fill="none" xmlns="http://www.w3.org/2000/svg" overflow="visible">
+  <!-- Figma Ellipse 12928: radial #90DF9E + DROP_SHADOW radius 30 @ 50% -->
+  <g filter="url(#curaBioAgeGlow)">
+    <circle cx="67" cy="67" r="37" fill="url(#curaBioAgeFill)"/>
   </g>
   <defs>
-    <filter id="curaBioGlow" x="0" y="0" width="134" height="134" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+    <filter id="curaBioAgeGlow" x="0" y="0" width="134" height="134" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
       <feFlood flood-opacity="0" result="BackgroundImageFix"/>
       <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
       <feOffset/>
@@ -13,7 +14,7 @@
       <feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow"/>
       <feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow" result="shape"/>
     </filter>
-    <radialGradient id="curaBioFill" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(67 67) rotate(90.2984) scale(49.679)">
+    <radialGradient id="curaBioAgeFill" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(67 67) rotate(90.2984) scale(49.679)">
       <stop offset="0.331731" stop-color="#90DF9E" stop-opacity="0"/>
       <stop offset="0.870192" stop-color="#90DF9E" stop-opacity="0.8"/>
     </radialGradient>

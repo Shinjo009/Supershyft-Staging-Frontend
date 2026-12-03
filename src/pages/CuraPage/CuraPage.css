@@ -922,6 +922,7 @@
 /* Figma 9745:27791 — My Health & Body chat */
 .cura-page__chat-thread--health {
   gap: 20px;
+  overflow-x: visible;
 }
 
 .cura-page__age-card {
@@ -1022,13 +1023,16 @@
   justify-content: center;
   gap: 45px;
   width: 100%;
+  /* Keep soft 134px glow from being clipped by chat overflow-x */
+  padding: 22px 0 18px;
+  box-sizing: border-box;
   overflow: visible;
 }
 
 .cura-page__age-ring {
   position: relative;
   box-sizing: border-box;
-  /* Same shell as Figma / bio-gauge: 82×83 content box */
+  /* Figma 9745:27831 / 9745:27838 — 82×83 content box */
   width: 82px;
   height: 83px;
   display: flex;
@@ -1038,6 +1042,11 @@
   flex-shrink: 0;
 }
 
+/*
+ * Figma Ellipse 12928 (74×74) + DROP_SHADOW radius 30 exported at 3x,
+ * background punched out so the soft halo composites on the card.
+ * Displayed at 134×134 to match Figma glow bounds.
+ */
 .cura-page__age-ring-asset {
   position: absolute;
   left: 50%;
@@ -1048,6 +1057,7 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
   user-select: none;
+  -webkit-user-drag: none;
 }
 
 .cura-page__age-ring-value {
@@ -1058,6 +1068,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
+  white-space: nowrap;
   pointer-events: none;
 }
 

@@ -888,6 +888,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                         width={134}
                         height={134}
                         aria-hidden="true"
+                        draggable={false}
                       />
                       <div className="cura-page__age-ring-value">
                         <span>{healthBody.actualAge}</span>
@@ -902,6 +903,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                         width={134}
                         height={134}
                         aria-hidden="true"
+                        draggable={false}
                       />
                       <div className="cura-page__age-ring-value">
                         <span>{healthBody.bioAge}</span>
