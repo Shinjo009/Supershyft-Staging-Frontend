@@ -1,49 +1,26 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './navbar2.css';
-import NavItem2 from './NavItem2';
-import homeIcon from '../../images/home.svg';
-import homeIconUnfilled from '../../images/Home unfilled.svg';
-import superCareIcon from '../../images/SuperCare.svg';
-import superCareIconUnfilled from '../../images/Super care unfilled.svg';
-import superClubIcon from '../../images/SuperClub.svg';
-import superClubIconUnfilled from '../../images/Super club unfilled.svg';
-import packagesIcon from '../../images/Packages.svg';
-import packagesIconUnfilled from '../../images/Packages unfilled.svg';
+import {
+  IconHome,
+  IconSuperCare,
+  IconSuperClub,
+  IconPackages,
+  IconCura,
+} from './NavIcons';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 
 /**
- * Bottom navigation — compact active cell (10px 12px 6px), gap 3px,
- * border-top indicator, flex column centered. Icons share one rail size (see navbar2.css).
- *
- * Props: `defaultActive`, `onNavigate`.
+ * Floating bottom nav — Figma BNB-22 + iOS glass.
+ * Same DOM on every route; only the active slot styling changes.
+ * Order: Home · Super Care · Super Club · Packages | Cura
  */
 export default function NavBar2({ defaultActive = 'home', onNavigate }) {
   const navItems = useMemo(
     () => [
-      {
-        id: 'home',
-        label: 'Home',
-        iconFilled: homeIcon,
-        iconUnfilled: homeIconUnfilled,
-      },
-      {
-        id: 'packages',
-        label: 'Packages',
-        iconFilled: packagesIcon,
-        iconUnfilled: packagesIconUnfilled,
-      },
-      {
-        id: 'super-club',
-        label: 'Super Club',
-        iconFilled: superClubIcon,
-        iconUnfilled: superClubIconUnfilled,
-      },
-      {
-        id: 'super-sync',
-        label: 'Super Care',
-        iconFilled: superCareIcon,
-        iconUnfilled: superCareIconUnfilled,
-      },
+      { id: 'home', label: 'Home', Icon: IconHome },
+      { id: 'super-sync', label: 'Super Care', Icon: IconSuperCare },
+      { id: 'super-club', label: 'Super Club', Icon: IconSuperClub },
+      { id: 'packages', label: 'Packages', Icon: IconPackages },
     ],
     []
   );
@@ -59,57 +36,59 @@ export default function NavBar2({ defaultActive = 'home', onNavigate }) {
     setActiveItem(defaultActive);
   }, [defaultActive]);
 
-  const handleItemIntent = useCallback(
+  const navigateTo = useCallback(
     (id) => {
-      const item = navItems.find((entry) => entry.id === id);
-      if (item?.locked) {
-        return;
-      }
       prefetchRouteChunk(id);
-    },
-    [navItems],
-  );
-
-  const handleItemClick = useCallback(
-    (id) => {
-      const clicked = navItems.find((item) => item.id === id);
-      if (clicked?.locked) {
-        return;
+      if (id !== activeItem) {
+        setActiveItem(id);
       }
-
-      prefetchRouteChunk(id);
-
-      if (id === activeItem) {
-        onNavigate?.(id);
-        return;
-      }
-
-      setActiveItem(id);
       onNavigate?.(id);
     },
-    [activeItem, navItems, onNavigate]
+    [activeItem, onNavigate]
   );
 
   return (
     <nav className="navbar2" aria-label="Main navigation">
-      <div className="navbar2__glow">
-        <div className="navbar2__bar">
-          <div className="navbar2__rail">
-            {navItems.map((item) => (
-              <NavItem2
-                key={item.id}
-                id={item.id}
-                label={item.label}
-                iconFilled={item.iconFilled}
-                iconUnfilled={item.iconUnfilled}
-                locked={Boolean(item.locked)}
-                isActive={activeItem === item.id}
-                onClick={handleItemClick}
-                onIntent={handleItemIntent}
-              />
-            ))}
-          </div>
+      <div className="navbar2__dock">
+        <div className="navbar2__pill">
+          {navItems.map(({ id, label, Icon }) => {
+            const isActive = activeItem === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`navbar2__tab${isActive ? ' navbar2__tab--active' : ''}`}
+                aria-label={label}
+                aria-current={isActive ? 'page' : undefined}
+                data-tour={
+                  id === 'super-sync'
+                    ? 'nav-super-care'
+                    : id === 'packages'
+                      ? 'nav-packages'
+                      : undefined
+                }
+                onClick={() => navigateTo(id)}
+                onPointerEnter={() => prefetchRouteChunk(id)}
+              >
+                <span className="navbar2__tab-chip">
+                  <Icon className="navbar2__glyph" />
+                </span>
+              </button>
+            );
+          })}
         </div>
+
+        <button
+          type="button"
+          className={`navbar2__cura${activeItem === 'cura' ? ' navbar2__cura--active' : ''}`}
+          aria-label="Cura"
+          aria-current={activeItem === 'cura' ? 'page' : undefined}
+          data-tour="nav-cura"
+          onClick={() => navigateTo('cura')}
+          onPointerEnter={() => prefetchRouteChunk('cura')}
+        >
+          <IconCura className="navbar2__glyph" />
+        </button>
       </div>
     </nav>
   );

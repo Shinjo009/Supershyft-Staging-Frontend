@@ -133,8 +133,9 @@ const runRequest = async ({
   query,
   extraHeaders,
   accessToken,
+  baseUrl = BACKEND_BASE_URL,
 }) => {
-  const response = await fetch(`${BACKEND_BASE_URL}${path}${toQueryString(query)}`, {
+  const response = await fetch(`${baseUrl}${path}${toQueryString(query)}`, {
     method,
     headers: {
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -159,10 +160,12 @@ export const authorizedRequest = async (
     missingAuthMessage = 'You are not logged in. Please login again.',
     accessToken: accessTokenOverride = '',
     isolateSession = false,
+    baseUrl,
   } = {}
 ) => {
   ensureBackendConfigured();
 
+  const requestBaseUrl = (baseUrl || BACKEND_BASE_URL).replace(/\/+$/, '');
   const initialAccessToken = requireAuth ? (accessTokenOverride || getAccessToken()) : '';
   if (requireAuth && !initialAccessToken) {
     const detail = { reason: 'missing_access_token', path };
@@ -179,6 +182,7 @@ export const authorizedRequest = async (
     query,
     extraHeaders,
     accessToken: initialAccessToken,
+    baseUrl: requestBaseUrl,
   });
 
   if (requireAuth && response.status === 401 && !isolateSession) {
@@ -191,6 +195,7 @@ export const authorizedRequest = async (
         query,
         extraHeaders,
         accessToken: refreshedAccessToken,
+        baseUrl: requestBaseUrl,
       }));
     } catch (refreshError) {
       if (refreshError instanceof SessionExpiredError) {

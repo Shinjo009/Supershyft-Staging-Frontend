@@ -29,6 +29,7 @@ export default function SuperclubEarlyAccessPage({
   onNavigateToDoctors,
   onNavigateToPackages,
   onNavigateToSuperClub,
+  onOpenCura,
   onDone,
 }) {
   const [selected, setSelected] = useState(() => stateFromPayload(initialPayload).selected);
@@ -67,9 +68,13 @@ export default function SuperclubEarlyAccessPage({
       }
       if (itemId === 'super-club' && onNavigateToSuperClub) {
         onNavigateToSuperClub();
+        return;
+      }
+      if (itemId === 'cura' && onOpenCura) {
+        onOpenCura();
       }
     },
-    [onNavigateHome, onNavigateToDoctors, onNavigateToPackages, onNavigateToSuperClub]
+    [onNavigateHome, onNavigateToDoctors, onNavigateToPackages, onNavigateToSuperClub, onOpenCura]
   );
 
   const otherSelected = selected.has('other');

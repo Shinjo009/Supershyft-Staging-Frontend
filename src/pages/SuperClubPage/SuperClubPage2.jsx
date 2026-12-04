@@ -13,6 +13,7 @@ export default function SuperClubPage2({
   onNavigateHome,
   onNavigateToDoctors,
   onNavigateToPackages,
+  onOpenCura,
   onStayUpdated,
   onSelectSport,
 }) {
@@ -70,6 +71,11 @@ export default function SuperClubPage2({
     if (itemId === 'super-club') {
       return;
     }
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
+      return;
+    }
+
   };
 
   const handleStayUpdated = () => {

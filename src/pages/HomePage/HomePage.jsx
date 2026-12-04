@@ -641,6 +641,7 @@ const HomePage = ({
   onNavigateToPackages,
   onNavigateToDoctors,
   onNavigateToSuperClub,
+  onOpenCura,
   onOpenAllAppointments,
 }) => {
   const homePreloadComplete = Boolean(preloadedData?.[HOME_PRELOAD_COMPLETE_KEY]);
@@ -1781,6 +1782,11 @@ const HomePage = ({
 
     if (itemId === 'super-club' && onNavigateToSuperClub) {
       onNavigateToSuperClub();
+      return;
+    }
+
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
       return;
     }
 

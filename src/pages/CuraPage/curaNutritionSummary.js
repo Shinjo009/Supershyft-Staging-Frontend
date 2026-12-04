@@ -3,6 +3,7 @@ import {
   CURA_FREE_CHAT_STEPS_DEMO,
   buildCuraFreeChatReply,
 } from './curaFreeChatDemo';
+import { parseCuraReplyMarkdown, parseInlineMarkdown } from './curaReplyMarkdown';
 
 const DEFAULT_SUGGESTIONS = [
   'How is my recovery?',
@@ -13,19 +14,20 @@ const DEFAULT_SUGGESTIONS = [
 
 const toRichParts = (value) => {
   if (Array.isArray(value)) {
-    return value.map((part) => (
-      typeof part === 'string'
-        ? { text: part }
-        : {
-          text: String(part?.text ?? ''),
-          bold: Boolean(part?.bold),
-        }
-    ));
+    return value.flatMap((part) => {
+      if (typeof part === 'string') {
+        return parseInlineMarkdown(part);
+      }
+      if (part && typeof part === 'object' && part.bold) {
+        return [{ text: String(part?.text ?? ''), bold: true }];
+      }
+      return parseInlineMarkdown(part?.text ?? '');
+    });
   }
   if (value == null) {
     return [];
   }
-  return [{ text: String(value) }];
+  return parseInlineMarkdown(value);
 };
 
 const toParagraphs = (value) => {
@@ -55,39 +57,76 @@ const toSteps = (steps) => (
 
 /**
  * Normalize backend / API nutrition reply payloads into UI shapes:
- * - steps + intro  → Figma 9509:18877
- * - text / paragraphs only → Figma 9509:18977
+ * - steps + intro     → Figma 9509:18877
+ * - text / paragraphs → Figma 9509:18977
+ * - structured        → Figma 9745:27692
  */
 export const normalizeCuraNutritionReply = (payload = {}) => {
-  const suggestions = Array.isArray(payload.suggestions) && payload.suggestions.length > 0
+  const suggestions = Array.isArray(payload.suggestions)
     ? payload.suggestions
     : DEFAULT_SUGGESTIONS;
+  const streaming = Boolean(payload.streaming);
 
-  const steps = toSteps(payload.steps || payload.points || payload.bullets);
-  const hasSteps = steps.length > 0 || payload.type === 'steps';
+  const explicitSteps = toSteps(payload.steps || payload.points || payload.bullets);
+  if (explicitSteps.length > 0 || payload.type === 'steps') {
+    if (explicitSteps.length > 0) {
+      return {
+        type: 'steps',
+        intro: toRichParts(payload.intro || payload.summary || payload.title || ''),
+        steps: explicitSteps,
+        nextStepsTitle: String(payload.nextStepsTitle || ''),
+        nextSteps: Array.isArray(payload.nextSteps) ? payload.nextSteps : [],
+        closing: toRichParts(payload.closing || ''),
+        paragraphs: [],
+        suggestions,
+        streaming,
+      };
+    }
+  }
 
-  if (hasSteps && steps.length > 0) {
+  if (payload.type === 'structured') {
     return {
-      type: 'steps',
-      intro: toRichParts(payload.intro || payload.summary || payload.title || ''),
-      steps,
+      type: 'structured',
+      intro: toRichParts(payload.intro || ''),
+      steps: toSteps(payload.steps),
+      nextStepsTitle: String(payload.nextStepsTitle || 'Next Steps you can take'),
+      nextSteps: Array.isArray(payload.nextSteps) ? payload.nextSteps : [],
+      closing: toRichParts(payload.closing || ''),
+      paragraphs: [],
       suggestions,
+      streaming,
     };
   }
 
-  const paragraphs = toParagraphs(
-    payload.paragraphs
-    || payload.texts
-    || (payload.text != null ? [payload.text] : null)
-    || (payload.body != null ? [payload.body] : null)
-    || [],
-  );
+  const rawText = payload.text != null
+    ? String(payload.text)
+    : payload.body != null
+      ? String(payload.body)
+      : '';
 
-  if (paragraphs.length > 0) {
+  if (Array.isArray(payload.paragraphs) || Array.isArray(payload.texts)) {
     return {
       type: 'text',
-      paragraphs,
+      paragraphs: toParagraphs(payload.paragraphs || payload.texts || []),
+      intro: [],
+      steps: [],
+      nextStepsTitle: '',
+      nextSteps: [],
+      closing: [],
       suggestions,
+      streaming,
+    };
+  }
+
+  if (rawText || streaming || payload.type === 'text') {
+    const parsed = parseCuraReplyMarkdown(rawText, { streaming });
+    return {
+      ...parsed,
+      suggestions,
+      streaming,
+      paragraphs: parsed.paragraphs?.length
+        ? parsed.paragraphs
+        : (parsed.type === 'text' ? [[{ text: '' }]] : []),
     };
   }
 
@@ -95,12 +134,14 @@ export const normalizeCuraNutritionReply = (payload = {}) => {
     return {
       ...CURA_FREE_CHAT_STEPS_DEMO,
       suggestions,
+      streaming,
     };
   }
 
   return {
     ...CURA_FREE_CHAT_SIMPLE_DEMO,
     suggestions,
+    streaming,
   };
 };
 

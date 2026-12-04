@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './CuraPage.css';
 import backSrc from '../../images/cura/back-figma.svg';
 import plusSrc from '../../images/cura/plus.svg';
@@ -32,13 +32,17 @@ import {
   normalizeCuraGender,
 } from './curaBioAiSummary';
 import {
-  buildCuraNutritionReply,
   buildCuraNutritionSeedMessages,
   normalizeCuraNutritionReply,
 } from './curaNutritionSummary';
 import { CURA_HEALTH_BODY_DEMO } from './curaHealthBodyDemo';
 import { getCuraHealthAreaDetail } from './curaHealthAreaDetailDemo';
-import { buildCuraFreeChatReply } from './curaFreeChatDemo';
+import {
+  mapHealthExplanationCategoryDetail,
+  mapHealthExplanationToBodyView,
+} from './mapHealthExplanationView';
+import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
+import { streamCuraChat } from '../../services/curaChatStream';
 import CuraOrb from './CuraOrb';
 
 const AREA_MARKER_ARROW = {
@@ -90,53 +94,100 @@ const RichText = ({ parts }) => (
   <>
     {(Array.isArray(parts) ? parts : []).map((part, index) => (
       part?.bold
-        ? <strong key={`rt-${index}`}>{part.text}</strong>
-        : <span key={`rt-${index}`}>{part?.text}</span>
+        ? <strong key={`rt-${index}`} className="cura-page__md-bold">{part.text}</strong>
+        : <span key={`rt-${index}`} className="cura-page__md-text">{part?.text}</span>
     ))}
   </>
 );
 
 const CuraBotReply = ({ reply, onSuggestion, showSuggestions = true }) => {
   const normalized = normalizeCuraNutritionReply(reply || {});
-  const suggestions = showSuggestions && Array.isArray(normalized.suggestions)
+  const suggestions = showSuggestions
+    && !normalized.streaming
+    && Array.isArray(normalized.suggestions)
     ? normalized.suggestions
     : [];
   const introParts = (normalized.intro || []).filter((part) => String(part?.text || '').trim());
+  const closingParts = (normalized.closing || []).filter((part) => String(part?.text || '').trim());
+  const steps = Array.isArray(normalized.steps) ? normalized.steps : [];
+  const nextSteps = Array.isArray(normalized.nextSteps) ? normalized.nextSteps : [];
+  const isStructured = normalized.type === 'steps' || normalized.type === 'structured';
+  const hasTextParagraph = (normalized.paragraphs || []).some((paragraph) => (
+    (Array.isArray(paragraph) ? paragraph : [])
+      .some((part) => String(part?.text || '').trim())
+  ));
+  const bubbleClass = [
+    'cura-page__bot-bubble',
+    isStructured ? 'cura-page__bot-bubble--steps' : 'cura-page__bot-bubble--text',
+    normalized.streaming ? 'cura-page__bot-bubble--streaming' : '',
+  ].filter(Boolean).join(' ');
 
   return (
     <div className="cura-page__free-reply">
-      {normalized.type === 'steps' ? (
-        <div className="cura-page__msg cura-page__msg--assistant">
-          <div className="cura-page__bot-bubble cura-page__bot-bubble--steps">
-            {introParts.length ? (
-              <p className="cura-page__bot-intro">
-                <RichText parts={introParts} />
-              </p>
-            ) : null}
-            <div className="cura-page__bot-steps">
-              {(normalized.steps || []).map((step, index) => (
-                <div key={step.id} className="cura-page__bot-step">
-                  <div className="cura-page__bot-step-head">
-                    <span className="cura-page__bot-step-num">{index + 1}</span>
-                    <p className="cura-page__bot-step-title">{step.title}</p>
-                  </div>
-                  {step.body ? <p className="cura-page__bot-step-body">{step.body}</p> : null}
+      <div className="cura-page__msg cura-page__msg--assistant">
+        <div className={bubbleClass}>
+          {isStructured ? (
+            <>
+              {introParts.length ? (
+                <p className={`cura-page__bot-intro${nextSteps.length ? ' cura-page__bot-intro--muted' : ''}`}>
+                  <RichText parts={introParts} />
+                </p>
+              ) : null}
+
+              {steps.length > 0 ? (
+                <div className={`cura-page__bot-steps${nextSteps.length ? ' cura-page__bot-steps--compact' : ''}`}>
+                  {steps.map((step, index) => (
+                    <div key={step.id || `step-${index + 1}`} className="cura-page__bot-step">
+                      <div className="cura-page__bot-step-head">
+                        <span className="cura-page__bot-step-num">{index + 1}</span>
+                        <p className={`cura-page__bot-step-title${nextSteps.length ? ' cura-page__bot-step-title--semib' : ''}`}>
+                          {step.title}
+                        </p>
+                      </div>
+                      {step.body ? <p className="cura-page__bot-step-body">{step.body}</p> : null}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="cura-page__msg cura-page__msg--assistant">
-          <div className="cura-page__bot-bubble cura-page__bot-bubble--text">
-            {(normalized.paragraphs || []).map((paragraph, paragraphIndex) => (
+              ) : null}
+
+              {nextSteps.length > 0 ? (
+                <div className="cura-page__bot-next">
+                  <div className="cura-page__bot-next-head">
+                    <span className="cura-page__bot-next-icon" aria-hidden="true">
+                      <img src={clipboardListSrc} alt="" width={20} height={20} />
+                    </span>
+                    <h3>{normalized.nextStepsTitle || 'Next Steps you can take'}</h3>
+                  </div>
+                  <ul className="cura-page__bot-next-list">
+                    {nextSteps.map((item) => (
+                      <li key={item}>
+                        <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {closingParts.length ? (
+                <p className="cura-page__bot-closing">
+                  <RichText parts={closingParts} />
+                </p>
+              ) : null}
+            </>
+          ) : hasTextParagraph ? (
+            (normalized.paragraphs || []).map((paragraph, paragraphIndex) => (
               <p key={`bot-p-${paragraphIndex}`}>
                 <RichText parts={paragraph} />
               </p>
-            ))}
-          </div>
+            ))
+          ) : (
+            <p className="cura-page__bot-streaming">
+              {normalized.streaming ? 'Thinking…' : 'No response yet.'}
+            </p>
+          )}
         </div>
-      )}
+      </div>
 
       {suggestions.length > 0 ? (
         <div className="cura-page__suggestions">
@@ -166,7 +217,7 @@ const HealthAreaChip = ({ area, onSelect }) => {
         `cura-page__area-chip--${area.tone}`,
         stacked ? 'cura-page__area-chip--stacked' : '',
       ].filter(Boolean).join(' ')}
-      style={area.width ? { width: area.width } : undefined}
+      style={area.width ? { minWidth: area.width } : undefined}
       onClick={() => onSelect?.(area.id)}
     >
       <span className="cura-page__area-chip-title">
@@ -341,7 +392,7 @@ const RiskChip = ({ card }) => (
   </div>
 );
 
-const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
+const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, onSeeMarkers }) => {
   const [draft, setDraft] = useState('');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null);
@@ -351,11 +402,53 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const [bloodSummary, setBloodSummary] = useState(CURA_BLOOD_REPORT_DEMO_SUMMARY);
   const [bloodSummaryStatus, setBloodSummaryStatus] = useState('idle');
   const [freeChatMessages, setFreeChatMessages] = useState([]);
+  const [healthExplanationView, setHealthExplanationView] = useState(null);
+  const [healthExplanationStatus, setHealthExplanationStatus] = useState('idle');
   const [disclaimerOpen, setDisclaimerOpen] = useState(() => !hasSeenCuraDisclaimer());
+  const [isChatStreaming, setIsChatStreaming] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | recording | transcribing
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
-  const name = String(userName || '').trim() || 'there';
+  const conversationIdRef = useRef('');
+  const chatStreamAbortRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const voiceAbortRef = useRef(null);
+  const meDisplayName = String(
+    meProfile?.display_name
+    || meProfile?.first_name
+    || userName
+    || '',
+  ).trim();
+  const name = meDisplayName || 'there';
+  const homeCopy = meProfile?.home && typeof meProfile.home === 'object'
+    ? meProfile.home
+    : null;
+  const heroHeading = String(
+    homeCopy?.heading
+    || meProfile?.greeting
+    || `Hello ${name}!`,
+  ).trim();
+  const heroPrimary = String(
+    homeCopy?.primary
+    || 'How can I help you understand your health better?',
+  ).trim();
+  const heroSupporting = String(homeCopy?.supporting || '').trim();
+  const starterPrompts = useMemo(() => {
+    const starters = meProfile?.starters && typeof meProfile.starters === 'object'
+      ? meProfile.starters
+      : null;
+    if (!starters) {
+      return [];
+    }
+    const personal = Array.isArray(starters.personal) ? starters.personal : [];
+    const general = Array.isArray(starters.general) ? starters.general : [];
+    return [...personal, ...general]
+      .map((item) => String(item?.text || '').trim())
+      .filter(Boolean);
+  }, [meProfile]);
   const genderKey = normalizeCuraGender(userGender);
   const isBloodChat = activeTopicId === 'blood-report';
   const isBioAiChat = activeTopicId === 'bio-ai';
@@ -363,7 +456,14 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
   const isHealthBodyChat = activeTopicId === 'health-body';
   const isFreeChat = activeTopicId === 'free-chat';
   const isChat = isBloodChat || isBioAiChat || isNutritionChat || isHealthBodyChat || isFreeChat;
-  const healthBody = CURA_HEALTH_BODY_DEMO;
+  const healthBody = useMemo(
+    () => mapHealthExplanationToBodyView(healthExplanationView),
+    [healthExplanationView],
+  );
+  const resolveHealthAreaDetail = useCallback((areaId) => (
+    mapHealthExplanationCategoryDetail(healthExplanationView, areaId)
+    || getCuraHealthAreaDetail(areaId)
+  ), [healthExplanationView]);
   const lastHealthDepth = healthDepthMessages.at(-1) ?? null;
   const bioAiSummary = useMemo(() => getCuraBioAiDemoSummary(genderKey), [genderKey]);
   const bodySrc = genderKey === 'male' ? bodyMaleSrc : bodyFemaleSrc;
@@ -460,7 +560,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
 
   const sendFreeChatMessage = (rawText) => {
     const text = String(rawText || '').trim();
-    if (!text || disclaimerOpen) {
+    if (!text || disclaimerOpen || isChatStreaming) {
       return;
     }
 
@@ -471,21 +571,93 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
     }
     setDraft('');
 
-    setFreeChatMessages((prev) => {
-      const exchangeIndex = prev.filter((item) => item.role === 'assistant').length;
-      const reply = activeTopicId === 'nutrition'
-        ? buildCuraNutritionReply(text, exchangeIndex)
-        : buildCuraFreeChatReply(text, exchangeIndex);
-      return [
-        ...prev,
-        { id: `user-${Date.now()}`, role: 'user', text },
-        {
-          id: `bot-${Date.now() + 1}`,
-          role: 'assistant',
-          reply,
+    const userId = `user-${Date.now()}`;
+    const botId = `bot-${Date.now() + 1}`;
+    setFreeChatMessages((prev) => [
+      ...prev,
+      { id: userId, role: 'user', text },
+      {
+        id: botId,
+        role: 'assistant',
+        reply: {
+          type: 'text',
+          text: '',
+          suggestions: [],
+          streaming: true,
         },
-      ];
-    });
+      },
+    ]);
+
+    if (chatStreamAbortRef.current) {
+      chatStreamAbortRef.current.abort();
+    }
+    const abortController = new AbortController();
+    chatStreamAbortRef.current = abortController;
+    setIsChatStreaming(true);
+
+    const existingConversationId = conversationIdRef.current;
+
+    const paintBotReply = ({ text: replyText, suggestions, streaming }) => {
+      setFreeChatMessages((prev) => prev.map((item) => (
+        item.id === botId
+          ? {
+            ...item,
+            reply: {
+              type: 'text',
+              text: replyText || '',
+              suggestions: Array.isArray(suggestions) ? suggestions : [],
+              streaming: Boolean(streaming),
+            },
+          }
+          : item
+      )));
+    };
+
+    (async () => {
+      try {
+        const result = await streamCuraChat({
+          message: text,
+          conversationId: existingConversationId,
+          signal: abortController.signal,
+          onUpdate: ({ conversationId, text: streamedText, suggestions, done }) => {
+            if (conversationId) {
+              conversationIdRef.current = conversationId;
+            }
+            // Paint tokens as they arrive so markdown formats like the Figma reply card.
+            paintBotReply({
+              text: streamedText || '',
+              suggestions,
+              streaming: !done,
+            });
+          },
+        });
+
+        if (result?.conversationId) {
+          conversationIdRef.current = result.conversationId;
+        }
+
+        paintBotReply({
+          text: result?.text || 'I could not generate a response right now.',
+          suggestions: Array.isArray(result?.suggestions) ? result.suggestions : [],
+          streaming: false,
+        });
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          return;
+        }
+        console.warn('Cura chat stream failed', error);
+        paintBotReply({
+          text: error?.message || 'Something went wrong while contacting Cura. Please try again.',
+          suggestions: [],
+          streaming: false,
+        });
+      } finally {
+        if (chatStreamAbortRef.current === abortController) {
+          chatStreamAbortRef.current = null;
+        }
+        setIsChatStreaming(false);
+      }
+    })();
   };
 
   const handleBack = () => {
@@ -504,6 +676,12 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       return;
     }
     if (activeTopicId) {
+      if (chatStreamAbortRef.current) {
+        chatStreamAbortRef.current.abort();
+        chatStreamAbortRef.current = null;
+      }
+      conversationIdRef.current = '';
+      setIsChatStreaming(false);
       setActiveTopicId(null);
       setActiveHealthAreaId(null);
       setActiveMarkerId(null);
@@ -511,11 +689,153 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       setAttachMenuOpen(false);
       setBloodSummary(CURA_BLOOD_REPORT_DEMO_SUMMARY);
       setBloodSummaryStatus('idle');
+      setHealthExplanationStatus('idle');
+      setHealthExplanationView(null);
       setFreeChatMessages([]);
       return;
     }
+    if (chatStreamAbortRef.current) {
+      chatStreamAbortRef.current.abort();
+      chatStreamAbortRef.current = null;
+    }
+    conversationIdRef.current = '';
     onBack?.();
   };
+
+  const stopMediaTracks = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // ignore stop errors
+      }
+    }
+    mediaRecorderRef.current = null;
+    stopMediaTracks();
+  };
+
+  const handleVoiceInput = async () => {
+    if (disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing') {
+      return;
+    }
+
+    if (voiceStatus === 'recording') {
+      stopVoiceRecording();
+      return;
+    }
+
+    if (!navigator?.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      window.alert('Voice input is not supported in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      voiceChunksRef.current = [];
+
+      const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          voiceChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        stopMediaTracks();
+        mediaRecorderRef.current = null;
+        setVoiceStatus('idle');
+      };
+
+      recorder.onstop = async () => {
+        stopMediaTracks();
+        mediaRecorderRef.current = null;
+        const chunks = voiceChunksRef.current;
+        voiceChunksRef.current = [];
+        const blobType = chunks[0]?.type || preferredMime || 'audio/webm';
+        const audioBlob = chunks.length > 0 ? new Blob(chunks, { type: blobType }) : null;
+
+        if (!audioBlob || audioBlob.size < 1) {
+          setVoiceStatus('idle');
+          return;
+        }
+
+        if (voiceAbortRef.current) {
+          voiceAbortRef.current.abort();
+        }
+        const abortController = new AbortController();
+        voiceAbortRef.current = abortController;
+        setVoiceStatus('transcribing');
+
+        try {
+          const result = await transcribeCuraVoice(audioBlob, { signal: abortController.signal });
+          const transcript = String(result?.text || '').trim();
+          if (transcript) {
+            setDraft((prev) => {
+              const current = String(prev || '').trim();
+              return current ? `${current} ${transcript}` : transcript;
+            });
+          }
+        } catch (error) {
+          if (error?.name !== 'AbortError') {
+            console.warn('Cura voice transcription failed', error);
+            window.alert(error?.message || 'Could not transcribe your voice. Please try again.');
+          }
+        } finally {
+          if (voiceAbortRef.current === abortController) {
+            voiceAbortRef.current = null;
+          }
+          setVoiceStatus('idle');
+        }
+      };
+
+      recorder.start();
+      setVoiceStatus('recording');
+    } catch (error) {
+      console.warn('Cura microphone permission failed', error);
+      stopMediaTracks();
+      setVoiceStatus('idle');
+      window.alert('Microphone access is required for voice input.');
+    }
+  };
+
+  useEffect(() => () => {
+    if (chatStreamAbortRef.current) {
+      chatStreamAbortRef.current.abort();
+    }
+    if (voiceAbortRef.current) {
+      voiceAbortRef.current.abort();
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+    }
+  }, []);
 
   const handleTopicClick = (topicId) => {
     if (disclaimerOpen) {
@@ -535,6 +855,21 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
       setFreeChatMessages(
         topicId === 'nutrition' ? buildCuraNutritionSeedMessages() : [],
       );
+
+      if (topicId === 'health-body') {
+        setHealthExplanationStatus('loading');
+        (async () => {
+          try {
+            const view = await fetchHealthExplanationView();
+            setHealthExplanationView(view && typeof view === 'object' ? view : null);
+            setHealthExplanationStatus('ready');
+          } catch (error) {
+            console.warn('Failed to load Cura /api/health-explanation/view', error);
+            setHealthExplanationView(null);
+            setHealthExplanationStatus('error');
+          }
+        })();
+      }
     }
   };
 
@@ -597,7 +932,18 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
           <h1 className="cura-page__brand">Cura</h1>
         </div>
         {isBioAiChat ? (
-          <button type="button" className="cura-page__header-mic" aria-label="Voice">
+          <button
+            type="button"
+            className={[
+              'cura-page__header-mic',
+              voiceStatus === 'recording' ? 'cura-page__header-mic--recording' : '',
+              voiceStatus === 'transcribing' ? 'cura-page__header-mic--busy' : '',
+            ].filter(Boolean).join(' ')}
+            aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Voice input'}
+            aria-pressed={voiceStatus === 'recording'}
+            disabled={disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing'}
+            onClick={handleVoiceInput}
+          >
             <img src={micSrc} alt="" width={18} height={18} />
           </button>
         ) : null}
@@ -788,10 +1134,12 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                         aria-hidden="true"
                         draggable={false}
                       />
-                      <div className="cura-page__age-ring-value">
-                        <span>{healthBody.actualAge}</span>
-                        <small>Years</small>
-                      </div>
+                      {healthExplanationStatus !== 'loading' ? (
+                        <div className="cura-page__age-ring-value">
+                          <span>{healthBody.actualAge}</span>
+                          <small>Years</small>
+                        </div>
+                      ) : null}
                     </div>
                     <div className="cura-page__age-ring cura-page__age-ring--bio">
                       <img
@@ -803,20 +1151,28 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                         aria-hidden="true"
                         draggable={false}
                       />
-                      <div className="cura-page__age-ring-value">
-                        <span>{healthBody.bioAge}</span>
-                        <small>Years</small>
-                      </div>
+                      {healthExplanationStatus !== 'loading' ? (
+                        <div className="cura-page__age-ring-value">
+                          <span>{healthBody.bioAge}</span>
+                          <small>Years</small>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
-                  <p className="cura-page__age-summary">
-                    Your Bio Age is
-                    {' '}
-                    <strong>{`${healthBody.ageDeltaYears} years`}</strong>
-                    {' '}
-                    lesser than your Actual Age! This means your body is Healthy.
-                  </p>
+                  {healthExplanationStatus !== 'loading' ? (
+                    <p className="cura-page__age-summary">
+                      {healthBody.ageComparison || (
+                        <>
+                          Your Bio Age is
+                          {' '}
+                          <strong>{`${healthBody.ageDeltaYears} years`}</strong>
+                          {' '}
+                          lesser than your Actual Age! This means your body is Healthy.
+                        </>
+                      )}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="cura-page__age-meta">
@@ -836,10 +1192,13 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                   {' '}
                   <span>Health Snapshot</span>
                 </h3>
-                <span className="cura-page__snapshot-date">{healthBody.snapshotDate}</span>
+                <span className="cura-page__snapshot-date">
+                  {healthExplanationStatus === 'loading' ? 'Loading…' : healthBody.snapshotDate}
+                </span>
               </div>
               <p className="cura-page__snapshot-hint">
-                Tap on any of the cards to explore in depth about your health areas.
+                {healthBody.opening
+                  || 'Tap on any of the cards to explore in depth about your health areas.'}
               </p>
             </div>
 
@@ -884,7 +1243,7 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
             ) : null}
 
             {healthDepthMessages.map((entry) => {
-              const areaDetail = getCuraHealthAreaDetail(entry.areaId);
+              const areaDetail = resolveHealthAreaDetail(entry.areaId);
               if (!areaDetail) {
                 return null;
               }
@@ -1086,11 +1445,29 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
         <div className="cura-page__body">
           <div className="cura-page__orb-stage">
             <div className="cura-page__hero">
-              <h2 className="cura-page__hello">{`Hello ${name}!`}</h2>
-              <p className="cura-page__sub">How can I help you understand your health better?</p>
+              <h2 className="cura-page__hello">{heroHeading}</h2>
+              <p className="cura-page__sub">{heroPrimary}</p>
+              {heroSupporting ? (
+                <p className="cura-page__sub cura-page__sub--supporting">{heroSupporting}</p>
+              ) : null}
             </div>
             <CuraOrb />
           </div>
+
+          {starterPrompts.length > 0 ? (
+            <div className="cura-page__suggestions cura-page__suggestions--home">
+              {starterPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="cura-page__suggestion"
+                  onClick={() => sendFreeChatMessage(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="cura-page__topics">
             {TOPICS.map((topic) => (
@@ -1171,12 +1548,34 @@ const CuraPage = ({ userName = '', userGender = '', onBack, onSeeMarkers }) => {
                 ? 'Ask CURA about your health'
                 : 'Ask about your health'
             }
-            disabled={disclaimerOpen}
+            disabled={disclaimerOpen || isChatStreaming}
           />
-          <button type="button" className="cura-page__mic" aria-label="Voice" disabled={disclaimerOpen}>
+          <button
+            type="button"
+            className={[
+              'cura-page__mic',
+              voiceStatus === 'recording' ? 'cura-page__mic--recording' : '',
+              voiceStatus === 'transcribing' ? 'cura-page__mic--busy' : '',
+            ].filter(Boolean).join(' ')}
+            aria-label={
+              voiceStatus === 'recording'
+                ? 'Stop recording'
+                : voiceStatus === 'transcribing'
+                  ? 'Transcribing'
+                  : 'Voice input'
+            }
+            aria-pressed={voiceStatus === 'recording'}
+            disabled={disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing'}
+            onClick={handleVoiceInput}
+          >
             <img src={micSrc} alt="" width={16} height={16} />
           </button>
-          <button type="submit" className="cura-page__send" aria-label="Send" disabled={disclaimerOpen}>
+          <button
+            type="submit"
+            className="cura-page__send"
+            aria-label="Send"
+            disabled={disclaimerOpen || isChatStreaming || !String(draft || '').trim()}
+          >
             <img src={sendSrc} alt="" width={16} height={16} />
           </button>
         </div>

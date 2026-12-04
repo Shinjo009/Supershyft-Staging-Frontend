@@ -13,6 +13,15 @@ export const BACKEND_BASE_URL = normalizedBaseUrl;
 export const BACKEND_ENABLED = Boolean(BACKEND_BASE_URL);
 export const SIGNUP_BEARER_TOKEN = normalizedSignupBearerToken;
 
+const normalizedCuraApiBaseUrl = (
+	process.env.REACT_APP_CURA_API_BASE_URL ||
+	process.env.CURA_API_BASE_URL ||
+	'https://api-cura.supershyft.com'
+).replace(/\/+$/, '');
+
+/** Cura assistant API host (separate from main staging backend). */
+export const CURA_API_BASE_URL = normalizedCuraApiBaseUrl;
+
 /** Publishable key only (safe in browser). Used if the create-order API does not return `keyId`. */
 export const RAZORPAY_KEY_ID = (process.env.REACT_APP_RAZORPAY_KEY_ID || '').trim();
 

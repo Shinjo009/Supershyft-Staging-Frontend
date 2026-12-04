@@ -366,6 +366,7 @@ const PackagesPage = ({
   onOpenCreateCustomPackage,
   onNavigateToDoctors,
   onNavigateToSuperClub,
+  onOpenCura,
   customPackageCard,
 }) => {
   const [activeFilterKey, setActiveFilterKey] = useState('all');
@@ -741,6 +742,11 @@ const PackagesPage = ({
 
     if (itemId === 'super-club' && onNavigateToSuperClub) {
       onNavigateToSuperClub();
+      return;
+    }
+
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
     }
   };
 

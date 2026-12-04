@@ -12,6 +12,7 @@ export default function SuperClubSportPage({
   onNavigateHome,
   onNavigateToDoctors,
   onNavigateToPackages,
+  onOpenCura,
 }) {
   const sport = SUPER_CLUB_SPORTS.find((s) => s.id === sportId);
 
@@ -28,6 +29,12 @@ export default function SuperClubSportPage({
       onNavigateToPackages();
       return;
     }
+
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
+      return;
+    }
+
     if (itemId === 'super-club' && onBack) {
       onBack();
     }

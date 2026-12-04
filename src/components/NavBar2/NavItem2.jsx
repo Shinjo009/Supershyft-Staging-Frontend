@@ -2,18 +2,37 @@ import React, { forwardRef } from 'react';
 import './navbar2.css';
 
 /**
- * Single navbar tab — show label on inactive items, hide label on active item.
- * Aria-label always comes from the parent button.
+ * Single navbar tab inside the floating pill.
+ * Active home uses the Figma composite cell; Super Club icon is flipped per Figma.
  */
 const NavItem2 = forwardRef(function NavItem2(
-  { id, label, iconFilled, iconUnfilled, isActive, locked = false, onClick, onIntent },
+  {
+    id,
+    label,
+    icon,
+    iconActive,
+    padClass,
+    flipY = false,
+    isActive,
+    locked = false,
+    onClick,
+    onIntent,
+  },
   ref
 ) {
+  const useCompositeActive = Boolean(isActive && iconActive);
+
   return (
     <button
       ref={ref}
       type="button"
-      className={`navbar2__slot ${isActive ? 'navbar2__slot--active' : ''} ${locked ? 'navbar2__slot--locked' : ''}`}
+      className={[
+        'navbar2__slot',
+        padClass,
+        isActive ? 'navbar2__slot--active' : '',
+        useCompositeActive ? 'navbar2__slot--composite' : '',
+        locked ? 'navbar2__slot--locked' : '',
+      ].filter(Boolean).join(' ')}
       onClick={() => {
         if (!locked) {
           onClick(id);
@@ -28,12 +47,25 @@ const NavItem2 = forwardRef(function NavItem2(
       aria-disabled={locked ? true : undefined}
       aria-current={isActive ? 'page' : undefined}
       data-tour={
-        id === 'super-sync' ? 'nav-super-care' : id === 'packages' ? 'nav-packages' : undefined
+        id === 'super-sync'
+          ? 'nav-super-care'
+          : id === 'packages'
+            ? 'nav-packages'
+            : undefined
       }
     >
       <span className="navbar2__icon-wrap" aria-hidden="true">
-        <img src={iconFilled} alt="" className="navbar2__icon navbar2__icon--filled" />
-        <img src={iconUnfilled} alt="" className="navbar2__icon navbar2__icon--unfilled" />
+        {useCompositeActive ? (
+          <img src={iconActive} alt="" className="navbar2__icon navbar2__icon--composite" />
+        ) : (
+          <span className={`navbar2__icon-frame${flipY ? ' navbar2__icon-frame--flip-y' : ''}`}>
+            <img
+              src={icon}
+              alt=""
+              className={`navbar2__icon navbar2__icon--${id}${isActive ? ' navbar2__icon--active-tint' : ''}`}
+            />
+          </span>
+        )}
         {locked ? (
           <span className="navbar2__lock-badge" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 12 12" fill="none">
@@ -48,9 +80,6 @@ const NavItem2 = forwardRef(function NavItem2(
             </svg>
           </span>
         ) : null}
-      </span>
-      <span className={`navbar2__label ${isActive ? 'navbar2__label--concealed' : ''}`} aria-hidden={isActive}>
-        {label}
       </span>
     </button>
   );

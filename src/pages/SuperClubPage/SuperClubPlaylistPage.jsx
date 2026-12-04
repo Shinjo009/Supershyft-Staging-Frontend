@@ -28,6 +28,7 @@ export default function SuperClubPlaylistPage({
   onNavigateHome,
   onNavigateToDoctors,
   onNavigateToPackages,
+  onOpenCura,
   onJoinEarly,
 }) {
   const handleNav = (itemId) => {
@@ -46,6 +47,11 @@ export default function SuperClubPlaylistPage({
     if (itemId === 'super-club') {
       return;
     }
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
+      return;
+    }
+
   };
 
   return (

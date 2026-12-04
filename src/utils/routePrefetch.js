@@ -56,9 +56,10 @@ const APP_ROUTE_LOADERS = {
   'super-club-2': () => import('../pages/SuperClubPage/SuperClubPage2'),
   'disease-risk-analysis': () => import('../pages/DiseaseRiskAnalysisPage'),
   'disease-detail': () => import('../pages/DiseaseDetailPage'),
+  cura: () => import('../pages/CuraPage'),
 };
 
-const NAVBAR_ROUTE_IDS = ['home', 'packages', 'super-club', 'super-sync'];
+const NAVBAR_ROUTE_IDS = ['home', 'super-sync', 'super-club', 'packages', 'cura'];
 
 export const prefetchRouteChunk = (id) => {
   const loader = APP_ROUTE_LOADERS[id];

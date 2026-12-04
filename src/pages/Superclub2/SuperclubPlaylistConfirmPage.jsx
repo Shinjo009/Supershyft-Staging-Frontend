@@ -107,6 +107,7 @@ export default function SuperclubPlaylistConfirmPage({
   onNavigateToDoctors,
   onNavigateToPackages,
   onNavigateToSuperClub,
+  onOpenCura,
   onStayUpdated,
 }) {
   const cards = useMemo(() => {
@@ -212,9 +213,13 @@ export default function SuperclubPlaylistConfirmPage({
       }
       if (itemId === 'super-club' && onNavigateToSuperClub) {
         onNavigateToSuperClub();
+        return;
+      }
+      if (itemId === 'cura' && onOpenCura) {
+        onOpenCura();
       }
     },
-    [onNavigateHome, onNavigateToDoctors, onNavigateToPackages, onNavigateToSuperClub]
+    [onNavigateHome, onNavigateToDoctors, onNavigateToPackages, onNavigateToSuperClub, onOpenCura]
   );
 
   const handleStay = useCallback(() => {

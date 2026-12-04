@@ -32,6 +32,7 @@ const DoctorsPage = ({
   onBack,
   onOpenPackages,
   onNavigateToSuperClub,
+  onOpenCura,
   onOpenDoctorProfile,
   initialTab = 'Doctors',
 }) => {
@@ -237,6 +238,9 @@ const DoctorsPage = ({
           }
           if (itemId === 'super-club' && onNavigateToSuperClub) {
             onNavigateToSuperClub();
+          }
+          if (itemId === 'cura' && onOpenCura) {
+            onOpenCura();
           }
         }}
       />

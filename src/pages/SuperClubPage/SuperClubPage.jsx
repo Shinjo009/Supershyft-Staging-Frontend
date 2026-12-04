@@ -28,6 +28,7 @@ export default function SuperClubPage({
   onNavigateHome,
   onNavigateToDoctors,
   onNavigateToPackages,
+  onOpenCura,
   onOnboardingComplete,
 }) {
   const deck = useMemo(() => shuffleSports(SUPER_CLUB_SPORTS), []);
@@ -175,6 +176,11 @@ export default function SuperClubPage({
     if (itemId === 'super-club') {
       return;
     }
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
+      return;
+    }
+
   };
 
   /**

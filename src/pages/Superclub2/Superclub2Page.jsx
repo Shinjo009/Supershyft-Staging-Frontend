@@ -79,6 +79,7 @@ export default function Superclub2Page({
   onNavigateHome,
   onNavigateToDoctors,
   onNavigateToPackages,
+  onOpenCura,
   onJoinEarlyAccess,
 }) {
   useEffect(() => {
@@ -202,6 +203,11 @@ export default function Superclub2Page({
     if (itemId === 'super-club') {
       return;
     }
+    if (itemId === 'cura' && onOpenCura) {
+      onOpenCura();
+      return;
+    }
+
   };
 
   return (

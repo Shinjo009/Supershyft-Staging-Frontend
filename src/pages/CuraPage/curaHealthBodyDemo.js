@@ -11,14 +11,14 @@ export const CURA_HEALTH_BODY_DEMO = {
       title: 'Heart & Circulation',
       status: 'High',
       tone: 'high',
-      width: 145,
+      width: 152,
     },
     {
       id: 'kidney',
       title: 'Kidney & Urinary Health',
       status: 'Moderate',
       tone: 'moderate',
-      width: 170,
+      width: 178,
     },
     {
       id: 'blood-iron',
@@ -26,7 +26,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Blood &', 'Iron'],
       status: 'Low',
       tone: 'low',
-      width: 111,
+      width: 128,
     },
     {
       id: 'blood-sugar',
@@ -34,7 +34,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Blood Sugar &', 'Metabolism'],
       status: 'Optimal',
       tone: 'optimal',
-      width: 162,
+      width: 168,
     },
     {
       id: 'other',
@@ -42,7 +42,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Other Health', 'Results'],
       status: 'Low',
       tone: 'low',
-      width: 141,
+      width: 156,
     },
   ],
   rightAreas: [
@@ -52,7 +52,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Thyroid', 'Health'],
       status: 'Low',
       tone: 'low',
-      width: 110,
+      width: 128,
     },
     {
       id: 'liver',
@@ -60,7 +60,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Liver', 'Health'],
       status: 'Optimal',
       tone: 'optimal',
-      width: 118,
+      width: 132,
     },
     {
       id: 'immunity',
@@ -68,7 +68,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Immunity &', 'Inflammation'],
       status: 'Moderate',
       tone: 'moderate',
-      width: 164,
+      width: 172,
     },
     {
       id: 'vitamins',
@@ -76,7 +76,7 @@ export const CURA_HEALTH_BODY_DEMO = {
       titleLines: ['Vitamins &', 'Nutrition'],
       status: 'Low',
       tone: 'low',
-      width: 130,
+      width: 148,
     },
   ],
   suggestions: [

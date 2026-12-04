@@ -26,6 +26,7 @@ import {
 import { resendOtp, verifyOtp, refreshToken, logout } from './services/authService';
 import { createUser, getMyProfiles, saveSuperclubMcqPreferences, getMyUpcomingSlot } from './services/usersService';
 import { getMyProfile } from './services/profileService';
+import { fetchCuraMe } from './services/curaService';
 import { invalidateDiagnosticPackagesCache } from './services/diagnosticPackagesService';
 import {
   loadQuestionnaireContext,
@@ -299,6 +300,8 @@ const deriveEmployerOrganizerName = (profile) => {
 function App() {
   const PACKAGE_ONBOARDING_NEW_USER_SESSION_KEY = 'ss_package_onboarding_new_user';
   const [currentPage, setCurrentPage] = useState(getInitialAppPage);
+  const [curaReturnPage, setCuraReturnPage] = useState('profile');
+  const [curaMe, setCuraMe] = useState(null);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   const [isBootstrappingSession, setIsBootstrappingSession] = useState(
@@ -429,6 +432,22 @@ function App() {
   }, []);
   const navigateToHome = useCallback(() => {
     setCurrentPage('home');
+  }, []);
+
+  const openCura = useCallback((returnPage = 'home') => {
+    setCuraReturnPage(returnPage);
+    setCurrentPage('cura');
+    setCuraMe(null);
+
+    (async () => {
+      try {
+        const me = await fetchCuraMe();
+        setCuraMe(me && typeof me === 'object' ? me : null);
+      } catch (error) {
+        console.warn('Failed to load Cura /api/me', error);
+        setCuraMe(null);
+      }
+    })();
   }, []);
 
   useEffect(() => {
@@ -2093,6 +2112,7 @@ function App() {
             setCurrentPage('doctors');
           }}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('home')}
           onOpenAllAppointments={() => {
             setCurrentPage('all-appointments');
           }}
@@ -2112,6 +2132,7 @@ function App() {
           onNavigateToPackages={() => {
             setCurrentPage('packages');
           }}
+          onOpenCura={() => openCura('super-club')}
           onJoinEarlyAccess={navigateToEarlyAccessFlow}
         />
       )}
@@ -2131,6 +2152,7 @@ function App() {
             setCurrentPage('packages');
           }}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('super-club-early-access')}
           onDone={(payload) => {
             const p = payload || {};
             persistSuperclubPlaylistLock(p);
@@ -2156,6 +2178,7 @@ function App() {
             setCurrentPage('packages');
           }}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('super-club-playlist-confirm')}
           onStayUpdated={navigateToHome}
         />
       )}
@@ -2173,6 +2196,7 @@ function App() {
           onNavigateToPackages={() => {
             setCurrentPage('packages');
           }}
+          onOpenCura={() => openCura('super-club-swipe')}
           onOnboardingComplete={handleSuperClubOnboardingComplete}
         />
       )}
@@ -2190,6 +2214,7 @@ function App() {
           onNavigateToPackages={() => {
             setCurrentPage('packages');
           }}
+          onOpenCura={() => openCura('super-club-v1-playlist')}
           onJoinEarly={() => {
             setCurrentPage('super-club');
           }}
@@ -2211,6 +2236,7 @@ function App() {
             setCurrentPage('packages');
           }}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('super-club-2')}
           onStayUpdated={navigateToHome}
           onSelectSport={() => {}}
         />
@@ -2222,6 +2248,7 @@ function App() {
           customPackageCard={customPackageCard}
           onNavigateHome={navigateToHome}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('packages')}
           onNavigateToDoctors={() => {
             console.log('Navigate to Doctors');
             setCurrentPage('doctors');
@@ -2242,6 +2269,7 @@ function App() {
         <DoctorsPage
           onBack={navigateToHome}
           onNavigateToSuperClub={navigateToSuperClubFlow}
+          onOpenCura={() => openCura('doctors')}
           onOpenPackages={() => {
             console.log('Navigate to Packages');
             setCurrentPage('packages');
@@ -2548,7 +2576,7 @@ function App() {
             setCurrentPage('health-assessment');
             initializeQuestionnaire({ excludeVitals: false });
           }}
-          onOpenCura={() => setCurrentPage('cura')}
+          onOpenCura={() => openCura('profile')}
           onOpenCustomerSupport={() => {
             console.log('Navigate to Customer Support');
             setCurrentPage('customer-support');
@@ -2592,7 +2620,8 @@ function App() {
             || (linkedAccounts.find((account) => account.isPrimary)?.gender)
             || ''
           }
-          onBack={() => setCurrentPage('profile')}
+          meProfile={curaMe}
+          onBack={() => setCurrentPage(curaReturnPage || 'home')}
           onSeeMarkers={() => setCurrentPage('blood-markers')}
         />
       )}
