@@ -62,8 +62,63 @@ import {
 } from '../../utils/profileAddress';
 import { hasPersonalizedForYouRecommendations, loadPackageOnboardingResult } from '../../utils/packageRecommendationStorage';
 import PackageDetailsPage from '../../pages/PackageDetailsPage/PackageDetailsPage';
+import healthiansLogo from '../../images/collection-partners/healthians.png';
+import aspiraLogo from '../../images/collection-partners/aspira.png';
+import redcliffeLogo from '../../images/collection-partners/redcliffe.png';
+import orangeHealthLogo from '../../images/collection-partners/orange-health.jpg';
+import partnerStarIcon from '../../images/collection-partners/star.svg';
+import partnerInfoIcon from '../../images/collection-partners/info.svg';
+import partnerVerifiedIcon from '../../images/collection-partners/verified.svg';
 
 const PATIENTS = [];
+
+const COLLECTION_PARTNERS = [
+  {
+    id: 'healthians',
+    name: 'Healthians',
+    logo: healthiansLogo,
+    rating: '4.1',
+    reviewsLabel: '(6.3k reviews)',
+    price: 2399,
+    serviceable: true,
+    nablCertified: false,
+  },
+  {
+    id: 'aspira',
+    name: 'Aspira',
+    logo: aspiraLogo,
+    rating: '4.1',
+    reviewsLabel: '(6.3k reviews)',
+    price: 2499,
+    serviceable: true,
+    nablCertified: false,
+  },
+  {
+    id: 'redcliffe',
+    name: 'Redcliffe',
+    logo: redcliffeLogo,
+    rating: '4.1',
+    reviewsLabel: '(6.3k reviews)',
+    price: 2699,
+    serviceable: false,
+    unavailableLabel: '*Not serviceable in your area',
+    nablCertified: false,
+  },
+  {
+    id: 'orange-health',
+    name: 'Orange Health',
+    logo: orangeHealthLogo,
+    rating: '4.1',
+    reviewsLabel: '(6.3k reviews)',
+    price: 2899,
+    serviceable: true,
+    nablCertified: true,
+  },
+];
+
+const DEFAULT_COLLECTION_PARTNER_ID = 'aspira';
+
+const formatPartnerPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}/-`;
 
 const toCustomGroupNumericId = (value) => {
   const numeric = Number(value);
@@ -936,7 +991,9 @@ const PatientSelectionOverlay = ({
   const [draftPackageId, setDraftPackageId] = useState('advanced');
   const [packageViewReturn, setPackageViewReturn] = useState('select');
   const [addressViewReturn, setAddressViewReturn] = useState('select');
-  const [scheduleViewReturn, setScheduleViewReturn] = useState('address');
+  const [partnerViewReturn, setPartnerViewReturn] = useState('address');
+  const [scheduleViewReturn, setScheduleViewReturn] = useState('partner');
+  const [selectedPartnerId, setSelectedPartnerId] = useState(DEFAULT_COLLECTION_PARTNER_ID);
   const [selectViewReturn, setSelectViewReturn] = useState(null);
   const [packageTargetName, setPackageTargetName] = useState('User');
   const [packageTargetPatientId, setPackageTargetPatientId] = useState(null);
@@ -2560,8 +2617,9 @@ const PatientSelectionOverlay = ({
       }
 
       if (!BACKEND_ENABLED) {
-        setScheduleViewReturn('address');
-        setView('schedule');
+        setPartnerViewReturn('address');
+        setScheduleViewReturn('partner');
+        setView('partner');
         return;
       }
 
@@ -2582,13 +2640,30 @@ const PatientSelectionOverlay = ({
       setAvailableSlotRows([]);
       setSlotsError('');
 
-      setScheduleViewReturn('address');
-      setView('schedule');
+      setPartnerViewReturn('address');
+      setScheduleViewReturn('partner');
+      setView('partner');
     } catch (err) {
       setAddressSubmitError(err?.message || 'Could not verify service availability. Please try again.');
     } finally {
       setAddressSubmitting(false);
     }
+  };
+
+  const selectedCollectionPartner = COLLECTION_PARTNERS.find(
+    (partner) => partner.id === selectedPartnerId,
+  ) || null;
+
+  const handleConfirmCollectionPartner = () => {
+    if (!selectedCollectionPartner?.serviceable) {
+      return;
+    }
+    if (partnerViewReturn === 'details') {
+      setView('details');
+      return;
+    }
+    setScheduleViewReturn('partner');
+    setView('schedule');
   };
 
   const handleScheduleDateSelect = async (dateItem) => {
@@ -2872,7 +2947,7 @@ const PatientSelectionOverlay = ({
         </svg>
       </button>
 
-      <div className={`patient-select-overlay__sheet${view === 'add' ? ' is-add' : ''}${view === 'package' ? ' is-package' : ''}${view === 'package-details' ? ' is-package-details' : ''}${view === 'address' ? ' is-address' : ''}${view === 'schedule' ? ' is-schedule' : ''}${view === 'details' ? ' is-details' : ''}${view === 'payment' ? ' is-payment' : ''}${view === 'confirmed' ? ' is-confirmed' : ''}${view === 'confirmed' && (resultPhase === 'failure' || (customFlow && resultPhase === 'success')) ? ' is-result-screen' : ''}${view === 'package' && customFlow ? ' is-custom-package' : ''}`}>
+      <div className={`patient-select-overlay__sheet${view === 'add' ? ' is-add' : ''}${view === 'package' ? ' is-package' : ''}${view === 'package-details' ? ' is-package-details' : ''}${view === 'address' ? ' is-address' : ''}${view === 'partner' ? ' is-partner' : ''}${view === 'schedule' ? ' is-schedule' : ''}${view === 'details' ? ' is-details' : ''}${view === 'payment' ? ' is-payment' : ''}${view === 'confirmed' ? ' is-confirmed' : ''}${view === 'confirmed' && (resultPhase === 'failure' || (customFlow && resultPhase === 'success')) ? ' is-result-screen' : ''}${view === 'package' && customFlow ? ' is-custom-package' : ''}`}>
         {view === 'select' ? (
           <>
             <h3 className="patient-select-overlay__title">Select members</h3>
@@ -3433,13 +3508,125 @@ const PatientSelectionOverlay = ({
               </button>
             </div>
           </>
+        ) : view === 'partner' ? (
+          <>
+            <div className="patient-add__header-row">
+              <button
+                type="button"
+                className="patient-add__back"
+                aria-label={
+                  partnerViewReturn === 'details'
+                    ? 'Back to booking summary'
+                    : 'Back to add address'
+                }
+                onClick={() => setView(partnerViewReturn)}
+              >
+                <BackIcon />
+              </button>
+              <h3 className="patient-select-overlay__title">Choose Your Collection Partner</h3>
+            </div>
+
+            <div className="patient-partner">
+              <div className="patient-partner__list" role="listbox" aria-label="Collection partners">
+                {COLLECTION_PARTNERS.map((partner) => {
+                  const isSelected = partner.id === selectedPartnerId;
+                  const isDisabled = !partner.serviceable;
+                  return (
+                    <button
+                      key={partner.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-disabled={isDisabled}
+                      disabled={isDisabled}
+                      className={`patient-partner__card${isSelected ? ' is-selected' : ''}${isDisabled ? ' is-disabled' : ''}`}
+                      onClick={() => {
+                        if (!isDisabled) {
+                          setSelectedPartnerId(partner.id);
+                        }
+                      }}
+                    >
+                      <div className="patient-partner__card-main">
+                        <span className="patient-partner__logo-wrap" aria-hidden="true">
+                          <img
+                            src={partner.logo}
+                            alt=""
+                            className="patient-partner__logo"
+                            width={37}
+                            height={37}
+                            decoding="async"
+                          />
+                        </span>
+
+                        <span className="patient-partner__meta">
+                          <span className="patient-partner__name">{partner.name}</span>
+                          {partner.nablCertified ? (
+                            <span className="patient-partner__badge">
+                              <img src={partnerVerifiedIcon} alt="" width={14} height={14} />
+                              <span>NABL Certified</span>
+                            </span>
+                          ) : null}
+                          <span className="patient-partner__rating-row">
+                            <span className="patient-partner__rating">
+                              <img src={partnerStarIcon} alt="" width={12} height={12} />
+                              <span>{partner.rating}</span>
+                            </span>
+                            <span className="patient-partner__reviews">{partner.reviewsLabel}</span>
+                          </span>
+                        </span>
+
+                        <span className="patient-partner__side">
+                          <span
+                            className="patient-partner__info"
+                            role="img"
+                            aria-label={`${partner.name} information`}
+                          >
+                            <img src={partnerInfoIcon} alt="" width={14} height={14} />
+                          </span>
+                          <span className="patient-partner__price">{formatPartnerPrice(partner.price)}</span>
+                        </span>
+                      </div>
+                      {isDisabled && partner.unavailableLabel ? (
+                        <span className="patient-partner__unavailable">{partner.unavailableLabel}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="patient-partner__footer">
+                <div className="patient-partner__footer-left">
+                  <span className="patient-partner__footer-label">Selected Partner</span>
+                  <p className="patient-partner__footer-value">
+                    {selectedCollectionPartner?.serviceable
+                      ? selectedCollectionPartner.name
+                      : 'Select a partner'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`patient-partner__confirm${selectedCollectionPartner?.serviceable ? ' is-active' : ''}`}
+                  onClick={handleConfirmCollectionPartner}
+                  disabled={!selectedCollectionPartner?.serviceable}
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          </>
         ) : view === 'schedule' ? (
           <>
             <div className="patient-add__header-row">
               <button
                 type="button"
                 className="patient-add__back"
-                aria-label={scheduleViewReturn === 'details' ? 'Back to booking summary' : 'Back to add address'}
+                aria-label={
+                  scheduleViewReturn === 'details'
+                    ? 'Back to booking summary'
+                    : scheduleViewReturn === 'partner'
+                      ? 'Back to collection partner'
+                      : 'Back to add address'
+                }
                 onClick={() => setView(scheduleViewReturn)}
               >
                 <BackIcon />
@@ -3617,6 +3804,43 @@ const PatientSelectionOverlay = ({
                   <div className="patient-confirm__info-text-wrap">
                     <p className="patient-confirm__info-label">City</p>
                     <p className="patient-confirm__info-value">{`${addressData.city}, ${addressData.pincode}`}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="patient-confirm__section-head">
+                <h4>Collection Partner</h4>
+                <button
+                  type="button"
+                  className="patient-confirm__edit-btn"
+                  aria-label="Edit collection partner"
+                  onClick={() => {
+                    setPartnerViewReturn('details');
+                    setView('partner');
+                  }}
+                >
+                  <DetailEditIcon />
+                </button>
+              </div>
+
+              <div className="patient-confirm__info-card">
+                <div className="patient-confirm__info-row">
+                  <span className="patient-confirm__info-icon">
+                    {selectedCollectionPartner?.logo ? (
+                      <img
+                        src={selectedCollectionPartner.logo}
+                        alt=""
+                        width={20}
+                        height={20}
+                        style={{ borderRadius: '999px', objectFit: 'cover' }}
+                      />
+                    ) : null}
+                  </span>
+                  <div className="patient-confirm__info-text-wrap">
+                    <p className="patient-confirm__info-label">Partner</p>
+                    <p className="patient-confirm__info-value">
+                      {selectedCollectionPartner?.name || 'Not selected'}
+                    </p>
                   </div>
                 </div>
               </div>

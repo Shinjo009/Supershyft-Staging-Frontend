@@ -62,6 +62,11 @@ import {
 import { SESSION_EXPIRED_EVENT, logAuthError } from './utils/sessionAuth';
 import { trackAppScreen } from './analytics/googleAnalytics';
 import AppTooltipTour from './components/AppTooltipTour/AppTooltipTour';
+import LegalConsentModal from './components/LegalConsentModal';
+import {
+  hasAcceptedLegalConsent,
+  markLegalConsentAccepted,
+} from './utils/legalConsent';
 import {
   prefetchNavbarRoutes,
   prefetchRouteChunk,
@@ -1832,6 +1837,27 @@ function App() {
     resetAppSession();
   };
 
+  const legalConsentUserId = selectedAccountId ?? currentUserId;
+  const [showLegalConsent, setShowLegalConsent] = useState(false);
+
+  useEffect(() => {
+    if (currentPage !== 'home') {
+      setShowLegalConsent(false);
+      return;
+    }
+    setShowLegalConsent(!hasAcceptedLegalConsent(legalConsentUserId));
+  }, [currentPage, legalConsentUserId]);
+
+  const handleAcceptLegalConsent = () => {
+    markLegalConsentAccepted(legalConsentUserId);
+    setShowLegalConsent(false);
+  };
+
+  const handleRejectLegalConsent = () => {
+    setShowLegalConsent(false);
+    void handleLogout();
+  };
+
   const getPossessiveLabel = (name) => {
     const trimmed = String(name || '').trim();
     if (!trimmed) {
@@ -1903,6 +1929,11 @@ function App() {
       onTouchEnd={handleEdgeSwipeEnd}
       onTouchCancel={handleEdgeSwipeCancel}
     >
+      <LegalConsentModal
+        open={currentPage === 'home' && showLegalConsent}
+        onAccept={handleAcceptLegalConsent}
+        onReject={handleRejectLegalConsent}
+      />
       <div className="app-background" aria-hidden="true" />
       {currentPage === 'home' && isStandalonePwa() ? (
         <div className="app-home-edge-shield" aria-hidden="true" />
