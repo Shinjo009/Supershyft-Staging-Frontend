@@ -28,3 +28,19 @@ export const clearLegalConsent = (userId) => {
     /* ignore storage failures */
   }
 };
+
+/** Clear all stored legal acceptances so the next login shows the popup again. */
+export const clearAllLegalConsent = () => {
+  try {
+    const keys = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key && key.startsWith(`${LEGAL_CONSENT_STORAGE_KEY}:`)) {
+        keys.push(key);
+      }
+    }
+    keys.forEach((key) => window.localStorage.removeItem(key));
+  } catch (error) {
+    /* ignore storage failures */
+  }
+};

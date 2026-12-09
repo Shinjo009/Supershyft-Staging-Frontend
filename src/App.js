@@ -64,6 +64,7 @@ import { trackAppScreen } from './analytics/googleAnalytics';
 import AppTooltipTour from './components/AppTooltipTour/AppTooltipTour';
 import LegalConsentModal from './components/LegalConsentModal';
 import {
+  clearAllLegalConsent,
   hasAcceptedLegalConsent,
   markLegalConsentAccepted,
 } from './utils/legalConsent';
@@ -1781,6 +1782,8 @@ function App() {
   };
 
   const resetAppSession = useCallback(() => {
+    // Next login should show Terms & Privacy on home again.
+    clearAllLegalConsent();
     clearAuthTokens();
     clearReportRequestCache();
     clearStoredLatestAssessmentId();
@@ -1841,6 +1844,7 @@ function App() {
   const [showLegalConsent, setShowLegalConsent] = useState(false);
 
   useEffect(() => {
+    // Show Terms & Privacy on home after login until the user accepts.
     if (currentPage !== 'home') {
       setShowLegalConsent(false);
       return;
