@@ -288,7 +288,10 @@ export const getMyConsultations = async () => {
   };
 };
 
-/** Upcoming health camp / collection slot; includes B2B vs B2C on engagement. */
+/**
+ * Upcoming health camp / collection slot; includes B2B vs B2C on engagement.
+ * Slot collection status: `slot.is_sample_collected` (is_booked removed; no alias).
+ */
 export const getMyUpcomingSlot = async () => {
   const parsedBody = await authorizedUsersRequest('/users/me/upcoming-slot', 'GET');
   if (parsedBody?.data && typeof parsedBody.data === 'object') {

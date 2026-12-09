@@ -257,6 +257,8 @@ const EMPTY_UPCOMING_SLOT = {
   locationName: '',
   locationAddress: '',
   cabin: '',
+  /** From GET /users/me/upcoming-slot `slot.is_sample_collected` only — never infer. */
+  isSampleCollected: false,
   engagementDayLabel: 'Day 1',
 };
 
@@ -274,6 +276,7 @@ const PREVIEW_B2C_SCHEDULED_SLOT = {
   locationType: 'home',
   locationName: '',
   locationAddress: '123 Marol Naka, Mumbai, Maharashtra',
+  isSampleCollected: false,
   engagementDayLabel: 'Day 1',
 };
 
@@ -291,6 +294,7 @@ const PREVIEW_SLOT_PASSED_SLOT = {
   locationType: 'cabin',
   locationName: 'Conference Room B – 4th Floor',
   locationAddress: 'ABC Tech Park, Andheri East',
+  isSampleCollected: false,
   engagementDayLabel: 'Day 1',
 };
 
@@ -329,6 +333,8 @@ const normalizeUpcomingSlotPayload = (root) => {
       location.address || location.address_line || location.full_address || location.subtitle || '',
     ).trim(),
     cabin: String(slot.cabin || slot.cabin_name || '').trim(),
+    // Breaking API change: use is_sample_collected only (is_booked removed; no alias).
+    isSampleCollected: Boolean(slot.is_sample_collected),
     engagementDayLabel: (() => {
       const dayNumber = Number(engagement.day_number);
       if (Number.isFinite(dayNumber) && dayNumber > 0) {
@@ -521,7 +527,7 @@ const formatB2cTestingWindowTitle = (slotNorm) => {
   return timePart || date || '—';
 };
 
-/** Show sample-collected UI 1 minute after the published slot end (e.g. 10–11 → at 11:01). */
+/** Grace after published slot end before treating the window as ended (B2B walk-in / flow timing). Sample collected UI uses `is_sample_collected` only. */
 const B2C_SLOT_END_GRACE_MS = 60 * 1000;
 const B2C_SLOT_LAPSED_SESSION_KEY = 'ss_b2c_slot_lapsed';
 
@@ -931,8 +937,20 @@ const HomePage = ({
       return;
     }
 
+    const isSampleCollected = Boolean(slotNorm.isSampleCollected);
     const scheduledSlotEnded = slotNorm.hasScheduledSlot && b2cSlotEnded;
-    const slotStillUpcoming = slotNorm.hasScheduledSlot && !scheduledSlotEnded;
+    // Sample collected is API-driven (`is_sample_collected`); do not treat window end as collected.
+    const slotStillUpcoming = slotNorm.hasScheduledSlot && !scheduledSlotEnded && !isSampleCollected;
+
+    // True sample collected (camp / lab webhook / admin) — never infer from booking or clock.
+    if (isSampleCollected) {
+      if (isQuestionnaireSubmitted) {
+        setNoDataStage('analyzing');
+        return;
+      }
+      setNoDataStage('b2c_sample_collected');
+      return;
+    }
 
     // Upcoming slot (B2B or B2C): stay on scheduled even if questionnaire was filled early; hide CTA only.
     if (slotStillUpcoming && campFlowActive) {
@@ -940,7 +958,7 @@ const HomePage = ({
       return;
     }
 
-    // Blood collected + Metsights assigned, but /upcoming-slot no longer returns yesterday's slot.
+    // Metsights assigned but /upcoming-slot no longer returns the slot (post-collection cycle).
     // Only treat the questionnaire as done when every section is finalized — partial drafts
     // must keep the Complete Health Assessment CTA visible.
     if (metsightsCycleAssigned && !slotNorm.hasScheduledSlot) {
@@ -956,19 +974,14 @@ const HomePage = ({
       return;
     }
 
+    // B2C: window may have ended, but stay on scheduled/pending until is_sample_collected is true.
     const b2cFlowActive = slotNorm.isB2c || b2cSlotLapsedSession;
-    if (b2cFlowActive) {
-      if (b2cSlotEnded || b2cSlotLapsedSession) {
-        if (isQuestionnaireSubmitted) {
-          setNoDataStage('analyzing');
-          return;
-        }
-        setNoDataStage('b2c_sample_collected');
-        return;
-      }
+    if (b2cFlowActive && slotNorm.hasScheduledSlot) {
+      setNoDataStage('camp_scheduled');
+      return;
     }
 
-    // B2B: assigned collection window ended — prompt walk-in at Collection Cabin.
+    // B2B: assigned collection window ended — prompt walk-in at Collection Cabin (sample still pending).
     if (scheduledSlotEnded && slotNorm.isB2b) {
       try {
         if (isQuestionnaireSubmitted) {
@@ -1011,6 +1024,7 @@ const HomePage = ({
     slotNorm.hasScheduledSlot,
     slotNorm.isB2c,
     slotNorm.isB2b,
+    slotNorm.isSampleCollected,
     b2cSlotEnded,
     b2cSlotLapsedSession,
     metsightsCycleAssigned,
@@ -2292,7 +2306,7 @@ const HomePage = ({
           <PrepStepsDeck />
 
           {renderJourneyHealthAssessmentSheet({
-            collectionComplete: false,
+            collectionComplete: Boolean(slotNorm.isSampleCollected),
             showBloodCollectionRow: true,
           })}
 
@@ -2375,7 +2389,9 @@ const HomePage = ({
 
           <PrepStepsDeck />
 
-          {renderJourneyHealthAssessmentSheet({ collectionComplete: true })}
+          {renderJourneyHealthAssessmentSheet({
+            collectionComplete: Boolean(slotNorm.isSampleCollected),
+          })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
         </div>
@@ -2390,7 +2406,10 @@ const HomePage = ({
   const showReassessmentSheet = showReassessmentBanner
     && !isReturningUserJourneyView
     && (slotNorm.hasScheduledSlot || showReassessmentUpdateNeeded);
-  const reassessmentCollectionComplete = showReassessmentSheet && !slotNorm.hasScheduledSlot;
+  // Collected vs pending comes only from slot.is_sample_collected while a slot is present.
+  const reassessmentCollectionComplete = slotNorm.hasScheduledSlot
+    ? Boolean(slotNorm.isSampleCollected)
+    : showReassessmentUpdateNeeded;
 
   return (
     <div className={`home-page${showReassessmentSheet ? ' home-page--reassessment-banner' : ''}${showReassessmentSheet && showReassessmentUpdateNeeded ? ' home-page--reassessment-banner-tall' : ''}`}>
