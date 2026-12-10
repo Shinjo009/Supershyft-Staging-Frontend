@@ -14,6 +14,8 @@ const GEOCODE_SEARCH_PATH =
   process.env.REACT_APP_GEOCODE_SEARCH_PATH || '/geocode/search';
 const CHECK_SERVICE_AVAILABILITY_PATH =
   process.env.REACT_APP_CHECK_SERVICE_AVAILABILITY_PATH || '/book/check-service-availability';
+const PUBLIC_DIAGNOSTICS_SERVICEABILITY_PATH =
+  process.env.REACT_APP_PUBLIC_DIAGNOSTICS_SERVICEABILITY_PATH || '/diagnostics/public/serviceability';
 const AVAILABLE_SLOTS_PATH =
   process.env.REACT_APP_AVAILABLE_SLOTS_PATH || '/book/available-slots';
 const LOCK_SLOTS_PATH =
@@ -516,6 +518,65 @@ export const isServiceAvailabilityDenied = (response) => !isAreaServiceable(resp
  */
 export async function checkServiceAvailability(payload) {
   return authorizedRequest(CHECK_SERVICE_AVAILABILITY_PATH, {
+    method: 'POST',
+    payload,
+    missingAuthMessage: 'Please log in to continue booking.',
+  });
+}
+
+/**
+ * Build POST /diagnostics/public/serviceability body (no provider — checks all labs).
+ * Does not create an engagement.
+ */
+export const buildPublicDiagnosticsServiceabilityPayload = (addressData) => {
+  const addressLine1 = String(addressData?.addressLine1 || addressData?.house || '').trim();
+  const address_line = buildBookingAddressLine(addressData);
+  const city = String(addressData?.city || '').trim();
+  const pincode = String(addressData?.pincode || '').trim();
+  const landmark = String(addressData?.landmark || '').trim();
+
+  if (!addressLine1 || !city || !pincode) {
+    throw new Error('Enter address line 1, city, and pincode to continue.');
+  }
+
+  const payload = {
+    address_line,
+    city,
+    pincode,
+  };
+  if (landmark) {
+    payload.landmark = landmark;
+  }
+  return payload;
+};
+
+/**
+ * @param {unknown} response
+ * @returns {Array<object>} Provider serviceability rows
+ */
+export const extractPublicServiceabilityProviders = (response) => {
+  const data = response?.data ?? response;
+  if (Array.isArray(data?.providers)) {
+    return data.providers;
+  }
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return [];
+};
+
+/**
+ * True when at least one provider is serviceable.
+ */
+export const isAnyPublicProviderServiceable = (response) => (
+  extractPublicServiceabilityProviders(response).some((row) => Boolean(row?.serviceable))
+);
+
+/**
+ * POST /diagnostics/public/serviceability — multi-lab check, no engagement created.
+ */
+export async function checkPublicDiagnosticsServiceability(payload) {
+  return authorizedRequest(PUBLIC_DIAGNOSTICS_SERVICEABILITY_PATH, {
     method: 'POST',
     payload,
     missingAuthMessage: 'Please log in to continue booking.',

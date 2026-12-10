@@ -21,9 +21,10 @@ import SleepPackageCard, { isSleepPackage } from './SleepPackageCard';
 import ExecutivePackageCard, { isExecutivePackage } from './ExecutivePackageCard';
 import BioAllergyPlusPackageCard, { isBioAllergyPlusPackage } from './BioAllergyPlusPackageCard';
 import {
-  getCachedDiagnosticPackagesList,
+  getCachedDiagnosticPackageGroups,
   getCachedDiagnosticPackageFilterChips,
-  listDiagnosticPackagesCached,
+  getDiagnosticPackageDetail,
+  listDiagnosticPackageGroupsCached,
   listPublicDiagnosticPackageFilterChipsCached,
 } from '../../services/diagnosticPackagesService';
 import { getMyProfileCached } from '../../services/profileService';
@@ -41,7 +42,7 @@ import {
   savePackageOnboardingResult,
   setPackageOnboardingEligible,
 } from '../../utils/packageRecommendationStorage';
-import { mapDiagnosticPackageToCard } from '../../utils/diagnosticPackageCardMapper';
+import { mapDiagnosticPackageGroupToCard } from '../../utils/diagnosticPackageCardMapper';
 import {
   PackageFaceCardMetrics,
   PackageFaceCardPricing,
@@ -341,12 +342,76 @@ const CustomPackageIcon = () => (
 const normalizeBadgeToken = (value) => String(value || '').trim().toLowerCase();
 
 const getInitialPackageCardsFromCache = () => {
-  const cached = getCachedDiagnosticPackagesList();
+  const cached = getCachedDiagnosticPackageGroups();
   if (!cached) {
     return [];
   }
 
-  return (Array.isArray(cached) ? cached : []).map(mapDiagnosticPackageToCard);
+  return (Array.isArray(cached) ? cached : []).map(mapDiagnosticPackageGroupToCard);
+};
+
+const resolveBookingPackageFromCard = async (pkg) => {
+  if (!pkg || typeof pkg !== 'object') {
+    return null;
+  }
+
+  const packageGroup = pkg?.apiData?.package_group && typeof pkg.apiData.package_group === 'object'
+    ? pkg.apiData.package_group
+    : {};
+  const packageGroupId = Number(pkg?.apiData?.package_group_id ?? pkg?.id ?? 0) || null;
+  const diagnosticPackageId = Number(
+    pkg?.apiData?.diagnostic_package_id
+    ?? pkg?.diagnostic_package_id
+    ?? 0,
+  );
+
+  if (!Number.isFinite(diagnosticPackageId) || diagnosticPackageId <= 0) {
+    return {
+      ...pkg,
+      apiData: {
+        ...(pkg.apiData || {}),
+        package_group_id: packageGroupId,
+        package_group: packageGroup,
+      },
+    };
+  }
+
+  try {
+    const detail = await getDiagnosticPackageDetail(diagnosticPackageId);
+    if (!detail || typeof detail !== 'object') {
+      return {
+        ...pkg,
+        apiData: {
+          ...(pkg.apiData || {}),
+          package_group_id: packageGroupId,
+          package_group: packageGroup,
+        },
+      };
+    }
+
+    return {
+      ...pkg,
+      title: pkg.title || detail.package_name || null,
+      apiData: {
+        ...detail,
+        ...(pkg.apiData || {}),
+        ...detail,
+        package_group_id: packageGroupId,
+        package_group: packageGroup,
+        diagnostic_package_id: Number(detail.diagnostic_package_id) || diagnosticPackageId,
+      },
+    };
+  } catch {
+    return {
+      ...pkg,
+      apiData: {
+        ...(pkg.apiData || {}),
+        package_group_id: packageGroupId,
+        package_group: packageGroup,
+        diagnostic_package_id: diagnosticPackageId,
+      },
+    };
+  }
 };
 
 const getInitialFilterChipsFromCache = () => {
@@ -376,11 +441,26 @@ const PackagesPage = ({
   const [isPatientOverlayOpen, setIsPatientOverlayOpen] = useState(false);
   const [packageCardsFromApi, setPackageCardsFromApi] = useState(getInitialPackageCardsFromCache);
   const [bookingPackage, setBookingPackage] = useState(null);
+  const [bookingPackageLoading, setBookingPackageLoading] = useState(false);
   const [forYouProfile, setForYouProfile] = useState(null);
   const [showPackageOnboarding, setShowPackageOnboarding] = useState(false);
   const [onboardingResult, setOnboardingResult] = useState(null);
   const contentScrollRef = useRef(null);
   const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const openBookingForPackage = useCallback(async (pkg) => {
+    if (bookingPackageLoading) {
+      return;
+    }
+    setBookingPackageLoading(true);
+    try {
+      const resolved = await resolveBookingPackageFromCard(pkg);
+      setBookingPackage(resolved || pkg);
+      setIsPatientOverlayOpen(true);
+    } finally {
+      setBookingPackageLoading(false);
+    }
+  }, [bookingPackageLoading]);
 
   useEffect(() => {
     if (showPackageOnboarding) {
@@ -393,7 +473,7 @@ const PackagesPage = ({
 
     const loadPageData = async () => {
       const [packagesResult, chipsResult, profileResult] = await Promise.allSettled([
-        listDiagnosticPackagesCached(),
+        listDiagnosticPackageGroupsCached(),
         listPublicDiagnosticPackageFilterChipsCached(),
         getMyProfileCached(),
       ]);
@@ -404,7 +484,7 @@ const PackagesPage = ({
 
       if (packagesResult.status === 'fulfilled') {
         const rows = packagesResult.value;
-        const mappedRows = (Array.isArray(rows) ? rows : []).map(mapDiagnosticPackageToCard);
+        const mappedRows = (Array.isArray(rows) ? rows : []).map(mapDiagnosticPackageGroupToCard);
         setPackageCardsFromApi(mappedRows);
       } else {
         setPackageCardsFromApi((current) => (current.length > 0 ? current : []));
@@ -857,8 +937,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -871,8 +950,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -885,8 +963,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -899,8 +976,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -913,8 +989,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -927,8 +1002,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -941,8 +1015,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -955,8 +1028,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -969,8 +1041,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -983,8 +1054,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -997,8 +1067,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -1011,8 +1080,7 @@ const PackagesPage = ({
                   pkg={pkg}
                   onOpenDetails={() => onOpenPackageDetails && onOpenPackageDetails(pkg)}
                   onBook={() => {
-                    setBookingPackage(pkg);
-                    setIsPatientOverlayOpen(true);
+                    void openBookingForPackage(pkg);
                   }}
                 />
               );
@@ -1095,8 +1163,7 @@ const PackagesPage = ({
                     className="packages-card__book-btn"
                     onClick={(event) => {
                       event.stopPropagation();
-                      setBookingPackage(pkg);
-                      setIsPatientOverlayOpen(true);
+                      void openBookingForPackage(pkg);
                     }}
                   >
                     BOOK

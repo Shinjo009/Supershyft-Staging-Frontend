@@ -251,3 +251,49 @@ export const mapDiagnosticPackageToCard = (pkg, index) => {
     apiData: pkg,
   };
 };
+
+/**
+ * Map GET /diagnostic-packages/groups row → Packages card.
+ * Card key = package_group_id; default lab package id stays on apiData.diagnostic_package_id.
+ */
+export const mapDiagnosticPackageGroupToCard = (row, index) => {
+  const packageGroup = row?.package_group && typeof row.package_group === 'object'
+    ? row.package_group
+    : {};
+  const packageGroupId = Number(row?.package_group_id);
+  const diagnosticPackageId = Number(row?.diagnostic_package_id);
+  const discountFromGroup = (() => {
+    const defaultKey = Object.keys(packageGroup).find((key) => {
+      const entry = packageGroup[key];
+      return Number(entry?.package_id) === diagnosticPackageId;
+    });
+    if (!defaultKey) {
+      return row?.discount_percent;
+    }
+    return packageGroup[defaultKey]?.discount_percent ?? row?.discount_percent;
+  })();
+
+  const mapped = mapDiagnosticPackageToCard(
+    {
+      ...row,
+      discount_percent: discountFromGroup,
+      package_group: packageGroup,
+    },
+    index,
+  );
+
+  return {
+    ...mapped,
+    id: (Number.isFinite(packageGroupId) && packageGroupId > 0)
+      ? packageGroupId
+      : mapped.id,
+    apiData: {
+      ...mapped.apiData,
+      package_group_id: Number.isFinite(packageGroupId) && packageGroupId > 0 ? packageGroupId : null,
+      diagnostic_package_id: Number.isFinite(diagnosticPackageId) && diagnosticPackageId > 0
+        ? diagnosticPackageId
+        : mapped.apiData?.diagnostic_package_id,
+      package_group: packageGroup,
+    },
+  };
+};

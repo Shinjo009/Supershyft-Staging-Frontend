@@ -27,20 +27,30 @@ import {
   getBioAiBookingFailureMessage,
   getPrimaryBioAiBookingId,
   buildCheckServiceAvailabilityPayload,
+  buildPublicDiagnosticsServiceabilityPayload,
   buildLockSlotsPayload,
   AREA_NOT_SERVICEABLE_MESSAGE,
+  checkPublicDiagnosticsServiceability,
   checkServiceAvailability,
   chunkScheduleSlots,
   createBookPayOrder,
+  extractPublicServiceabilityProviders,
   fetchAvailableSlots,
   validateDiscountCode,
   formatApiSlotTimeToDisplay,
   formatBloodCollectionTimeSlot,
+  isAnyPublicProviderServiceable,
   isServiceAvailabilityDenied,
   lockSlots,
   mapServiceAvailabilityByUserId,
   normalizeAvailableSlotsForUi,
 } from '../../services/bookingService';
+import {
+  findPackageGroupEntry,
+  getPackageGroupPackageId,
+  getPackageGroupPrice,
+  normalizeProviderKey,
+} from '../../utils/diagnosticProviderKeys';
 import { PAYMENT_DEMO_MODE, BACKEND_ENABLED } from '../../config/appConfig';
 import {
   buildResolvedAddressFromEngagement,
@@ -72,53 +82,119 @@ import partnerVerifiedIcon from '../../images/collection-partners/verified.svg';
 
 const PATIENTS = [];
 
-const COLLECTION_PARTNERS = [
-  {
+/** Display-only lab metadata (logos / labels). Prices + serviceability come from APIs. */
+const COLLECTION_PARTNER_META = {
+  healthians: {
     id: 'healthians',
     name: 'Healthians',
     logo: healthiansLogo,
     rating: '4.1',
     reviewsLabel: '(6.3k reviews)',
-    price: 2399,
-    serviceable: true,
     nablCertified: false,
   },
-  {
+  aspira: {
     id: 'aspira',
     name: 'Aspira',
     logo: aspiraLogo,
     rating: '4.1',
     reviewsLabel: '(6.3k reviews)',
-    price: 2499,
-    serviceable: true,
     nablCertified: false,
   },
-  {
+  redcliffe: {
     id: 'redcliffe',
     name: 'Redcliffe',
     logo: redcliffeLogo,
     rating: '4.1',
     reviewsLabel: '(6.3k reviews)',
-    price: 2699,
-    serviceable: false,
-    unavailableLabel: '*Not serviceable in your area',
     nablCertified: false,
   },
-  {
-    id: 'orange-health',
+  orange_health: {
+    id: 'orange_health',
     name: 'Orange Health',
     logo: orangeHealthLogo,
     rating: '4.1',
     reviewsLabel: '(6.3k reviews)',
-    price: 2899,
-    serviceable: true,
     nablCertified: true,
   },
-];
-
-const DEFAULT_COLLECTION_PARTNER_ID = 'aspira';
+};
 
 const formatPartnerPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}/-`;
+
+const getPartnerMeta = (providerKey) => {
+  const key = normalizeProviderKey(providerKey);
+  if (COLLECTION_PARTNER_META[key]) {
+    return COLLECTION_PARTNER_META[key];
+  }
+  const label = String(providerKey || key || 'Lab')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+  return {
+    id: key || 'lab',
+    name: label,
+    logo: healthiansLogo,
+    rating: '4.1',
+    reviewsLabel: '(6.3k reviews)',
+    nablCertified: false,
+  };
+};
+
+const buildCollectionPartnersFromServiceability = ({
+  providers,
+  packageGroup,
+  fallbackPackageId = null,
+  fallbackPrice = null,
+}) => {
+  const rows = Array.isArray(providers) ? providers : [];
+  const hasGroupEntries = packageGroup && typeof packageGroup === 'object'
+    && Object.keys(packageGroup).length > 0;
+
+  return rows.map((row) => {
+    const providerKey = normalizeProviderKey(row?.provider);
+    const meta = getPartnerMeta(providerKey || row?.provider);
+    const groupEntry = findPackageGroupEntry(packageGroup, providerKey || row?.provider);
+    let packageId = getPackageGroupPackageId(groupEntry);
+    let price = getPackageGroupPrice(groupEntry);
+
+    // Custom / non-grouped packages: reuse the booked package id + price for labs that are serviceable.
+    if (!packageId && !hasGroupEntries && fallbackPackageId) {
+      packageId = fallbackPackageId;
+      price = fallbackPrice;
+    }
+
+    const serviceableByArea = Boolean(row?.serviceable);
+    const canSelect = serviceableByArea && Boolean(packageId);
+    let unavailableLabel = '';
+    if (!serviceableByArea) {
+      unavailableLabel = '*Not serviceable in your area';
+    } else if (!packageId) {
+      unavailableLabel = '*Package unavailable for this lab';
+    }
+
+    return {
+      id: meta.id,
+      name: meta.name,
+      logo: meta.logo,
+      rating: meta.rating,
+      reviewsLabel: meta.reviewsLabel,
+      nablCertified: Boolean(meta.nablCertified),
+      price: price ?? 0,
+      packageId,
+      serviceable: canSelect,
+      unavailableLabel,
+      zoneId: row?.zone_id ?? null,
+      latitude: row?.latitude ?? null,
+      longitude: row?.longitude ?? null,
+      providerKey,
+      rawProvider: row?.provider,
+    };
+  });
+};
+
+const pickDefaultPartnerId = (partners) => {
+  const list = Array.isArray(partners) ? partners : [];
+  const firstServiceable = list.find((partner) => partner.serviceable);
+  return firstServiceable?.id || list[0]?.id || '';
+};
 
 const toCustomGroupNumericId = (value) => {
   const numeric = Number(value);
@@ -993,7 +1069,12 @@ const PatientSelectionOverlay = ({
   const [addressViewReturn, setAddressViewReturn] = useState('select');
   const [partnerViewReturn, setPartnerViewReturn] = useState('address');
   const [scheduleViewReturn, setScheduleViewReturn] = useState('partner');
-  const [selectedPartnerId, setSelectedPartnerId] = useState(DEFAULT_COLLECTION_PARTNER_ID);
+  const [collectionPartners, setCollectionPartners] = useState([]);
+  const [selectedPartnerId, setSelectedPartnerId] = useState('');
+  const [partnerConfirmSubmitting, setPartnerConfirmSubmitting] = useState(false);
+  const [partnerConfirmError, setPartnerConfirmError] = useState('');
+  /** After lab confirm: keep booking on the chosen lab's package id + price. */
+  const [partnerPackageOverride, setPartnerPackageOverride] = useState(null);
   const [selectViewReturn, setSelectViewReturn] = useState(null);
   const [packageTargetName, setPackageTargetName] = useState('User');
   const [packageTargetPatientId, setPackageTargetPatientId] = useState(null);
@@ -1091,6 +1172,11 @@ const PatientSelectionOverlay = ({
       setScheduleSubmitting(false);
       setScheduleLockError('');
       setServiceAvailabilityByUserId({});
+      setCollectionPartners([]);
+      setSelectedPartnerId('');
+      setPartnerConfirmError('');
+      setPartnerConfirmSubmitting(false);
+      setPartnerPackageOverride(null);
       setPackageDetailsCard(null);
       setFormData(DEFAULT_FORM_DATA);
       setAddFieldErrors({});
@@ -1401,6 +1487,13 @@ const PatientSelectionOverlay = ({
     [initialPackage],
   );
 
+  const bookingPackageGroup = useMemo(() => {
+    const raw = initialPackage?.apiData?.package_group
+      || initialPackage?.package_group
+      || initialPackageCard?.apiData?.package_group;
+    return raw && typeof raw === 'object' ? raw : {};
+  }, [initialPackage, initialPackageCard]);
+
   const sourcePackages = useMemo(() => {
     if (packageCardsFromApi.length > 0) {
       return packageCardsFromApi;
@@ -1452,8 +1545,26 @@ const PatientSelectionOverlay = ({
 
   const getPackageForPatient = useCallback((patientId) => {
     const mappedPackageId = normalizePackageId(selectedPackageByPatientId[patientId]);
-    return packageById.get(mappedPackageId) || selectedPackage;
-  }, [packageById, selectedPackageByPatientId, selectedPackage]);
+    const base = packageById.get(mappedPackageId) || selectedPackage;
+    if (!partnerPackageOverride?.packageId) {
+      return base;
+    }
+    const price = Number(partnerPackageOverride.price || 0);
+    return {
+      ...base,
+      id: String(partnerPackageOverride.packageId),
+      currentPrice: price > 0 ? price : base?.currentPrice,
+      oldPrice: price > 0 ? Math.max(Number(base?.oldPrice || 0), price) : base?.oldPrice,
+      apiData: {
+        ...(base?.apiData || {}),
+        diagnostic_package_id: partnerPackageOverride.packageId,
+        diagnostic_provider: partnerPackageOverride.provider
+          || base?.apiData?.diagnostic_provider,
+        price: price > 0 ? price : base?.apiData?.price,
+        package_group: bookingPackageGroup,
+      },
+    };
+  }, [bookingPackageGroup, packageById, partnerPackageOverride, selectedPackage, selectedPackageByPatientId]);
 
   const getCustomGroupsForPatient = useCallback((patientId) => {
     const mappedIds = Array.isArray(selectedGroupIdsByPatientId[patientId])
@@ -2616,24 +2727,72 @@ const PatientSelectionOverlay = ({
         return;
       }
 
+      const fallbackPackageId = Number(
+        getPackageForPatient(selectedPatients?.[0]?.id)?.apiData?.diagnostic_package_id
+        || getPackageForPatient(selectedPatients?.[0]?.id)?.id
+        || initialPackage?.apiData?.diagnostic_package_id
+        || 0,
+      ) || null;
+      const fallbackPriceRaw = Number(
+        getPackageForPatient(selectedPatients?.[0]?.id)?.currentPrice
+        || getPackageForPatient(selectedPatients?.[0]?.id)?.apiData?.price
+        || initialPackage?.apiData?.price
+        || initialPackage?.pricing?.now
+        || 0,
+      );
+      const fallbackPrice = Number.isFinite(fallbackPriceRaw) && fallbackPriceRaw > 0
+        ? fallbackPriceRaw
+        : null;
+
       if (!BACKEND_ENABLED) {
+        const offlineProviders = Object.keys(bookingPackageGroup).length > 0
+          ? Object.keys(bookingPackageGroup).map((provider) => ({
+            provider,
+            serviceable: true,
+          }))
+          : Object.keys(COLLECTION_PARTNER_META).map((provider) => ({
+            provider,
+            serviceable: true,
+          }));
+        const offlinePartners = buildCollectionPartnersFromServiceability({
+          providers: offlineProviders,
+          packageGroup: bookingPackageGroup,
+          fallbackPackageId,
+          fallbackPrice,
+        });
+        setCollectionPartners(offlinePartners);
+        setSelectedPartnerId(pickDefaultPartnerId(offlinePartners));
+        setPartnerConfirmError('');
+        setPartnerPackageOverride(null);
         setPartnerViewReturn('address');
         setScheduleViewReturn('partner');
         setView('partner');
         return;
       }
 
-      const availabilityPayload = buildCheckServiceAvailabilityPayload({
-        selectedPatients,
-        addressData: nextAddressData,
-        getPackageForPatient,
-        getNumericPatientUserId,
-      });
-      const availabilityResponse = await checkServiceAvailability(availabilityPayload);
-      if (isServiceAvailabilityDenied(availabilityResponse)) {
+      // Multi-lab check; does not create engagements. Engagements are created on partner confirm.
+      const publicPayload = buildPublicDiagnosticsServiceabilityPayload(nextAddressData);
+      const publicResponse = await checkPublicDiagnosticsServiceability(publicPayload);
+      const providers = extractPublicServiceabilityProviders(publicResponse);
+      if (!providers.length || !isAnyPublicProviderServiceable(publicResponse)) {
         throw new Error(AREA_NOT_SERVICEABLE_MESSAGE);
       }
-      setServiceAvailabilityByUserId(mapServiceAvailabilityByUserId(availabilityResponse));
+
+      const partners = buildCollectionPartnersFromServiceability({
+        providers,
+        packageGroup: bookingPackageGroup,
+        fallbackPackageId,
+        fallbackPrice,
+      });
+      if (!partners.some((partner) => partner.serviceable)) {
+        throw new Error(AREA_NOT_SERVICEABLE_MESSAGE);
+      }
+
+      setCollectionPartners(partners);
+      setSelectedPartnerId(pickDefaultPartnerId(partners));
+      setPartnerConfirmError('');
+      setPartnerPackageOverride(null);
+      setServiceAvailabilityByUserId({});
       setSelectedDateId('');
       setSelectedTimeSlot('');
       setSelectedSlotMeta(null);
@@ -2650,20 +2809,102 @@ const PatientSelectionOverlay = ({
     }
   };
 
-  const selectedCollectionPartner = COLLECTION_PARTNERS.find(
+  const selectedCollectionPartner = collectionPartners.find(
     (partner) => partner.id === selectedPartnerId,
   ) || null;
 
-  const handleConfirmCollectionPartner = () => {
-    if (!selectedCollectionPartner?.serviceable) {
+  const applySelectedPartnerPackage = (partner) => {
+    if (!partner?.packageId) {
+      return getPackageForPatient;
+    }
+
+    return (patientId) => {
+      const base = getPackageForPatient(patientId);
+      const price = Number(partner.price || 0);
+      return {
+        ...base,
+        id: String(partner.packageId),
+        currentPrice: price > 0 ? price : base.currentPrice,
+        oldPrice: price > 0 ? price : base.oldPrice,
+        apiData: {
+          ...(base?.apiData || {}),
+          diagnostic_package_id: partner.packageId,
+          diagnostic_provider: partner.rawProvider || partner.providerKey || partner.id,
+          price: price > 0 ? price : base?.apiData?.price,
+          package_group: bookingPackageGroup,
+        },
+      };
+    };
+  };
+
+  const handleConfirmCollectionPartner = async () => {
+    if (!selectedCollectionPartner?.serviceable || partnerConfirmSubmitting) {
       return;
     }
     if (partnerViewReturn === 'details') {
       setView('details');
       return;
     }
-    setScheduleViewReturn('partner');
-    setView('schedule');
+
+    if (!BACKEND_ENABLED) {
+      setPartnerPackageOverride({
+        packageId: selectedCollectionPartner.packageId,
+        price: selectedCollectionPartner.price,
+        provider: selectedCollectionPartner.rawProvider
+          || selectedCollectionPartner.providerKey
+          || selectedCollectionPartner.id,
+      });
+      setScheduleViewReturn('partner');
+      setView('schedule');
+      return;
+    }
+
+    setPartnerConfirmSubmitting(true);
+    setPartnerConfirmError('');
+    try {
+      const getPackageForPartner = applySelectedPartnerPackage(selectedCollectionPartner);
+      const availabilityPayload = buildCheckServiceAvailabilityPayload({
+        selectedPatients,
+        addressData: resolvedAddressData || addressData,
+        getPackageForPatient: getPackageForPartner,
+        getNumericPatientUserId,
+      });
+      const availabilityResponse = await checkServiceAvailability(availabilityPayload);
+      if (isServiceAvailabilityDenied(availabilityResponse)) {
+        throw new Error(AREA_NOT_SERVICEABLE_MESSAGE);
+      }
+      setServiceAvailabilityByUserId(mapServiceAvailabilityByUserId(availabilityResponse));
+
+      // Keep booking package selection aligned to the chosen lab's package id/price.
+      const partnerPackageId = String(selectedCollectionPartner.packageId);
+      setPartnerPackageOverride({
+        packageId: selectedCollectionPartner.packageId,
+        price: selectedCollectionPartner.price,
+        provider: selectedCollectionPartner.rawProvider
+          || selectedCollectionPartner.providerKey
+          || selectedCollectionPartner.id,
+      });
+      setSelectedPackageId(partnerPackageId);
+      setSelectedPackageByPatientId((prev) => {
+        const next = { ...prev };
+        selectedPatients.forEach((patient) => {
+          next[patient.id] = partnerPackageId;
+        });
+        return next;
+      });
+
+      setSelectedDateId('');
+      setSelectedTimeSlot('');
+      setSelectedSlotMeta(null);
+      setAvailableSlotRows([]);
+      setSlotsError('');
+      setScheduleViewReturn('partner');
+      setView('schedule');
+    } catch (err) {
+      setPartnerConfirmError(err?.message || 'Could not confirm this collection partner. Please try again.');
+    } finally {
+      setPartnerConfirmSubmitting(false);
+    }
   };
 
   const handleScheduleDateSelect = async (dateItem) => {
@@ -3528,7 +3769,7 @@ const PatientSelectionOverlay = ({
 
             <div className="patient-partner">
               <div className="patient-partner__list" role="listbox" aria-label="Collection partners">
-                {COLLECTION_PARTNERS.map((partner) => {
+                {collectionPartners.map((partner) => {
                   const isSelected = partner.id === selectedPartnerId;
                   const isDisabled = !partner.serviceable;
                   return (
@@ -3543,6 +3784,7 @@ const PatientSelectionOverlay = ({
                       onClick={() => {
                         if (!isDisabled) {
                           setSelectedPartnerId(partner.id);
+                          setPartnerConfirmError('');
                         }
                       }}
                     >
@@ -3594,6 +3836,18 @@ const PatientSelectionOverlay = ({
                 })}
               </div>
 
+              {collectionPartners.length === 0 ? (
+                <p className="patient-address__field-error" role="alert">
+                  No collection partners available for this address.
+                </p>
+              ) : null}
+
+              {partnerConfirmError ? (
+                <p className="patient-address__field-error patient-address__submit-error" role="alert">
+                  {partnerConfirmError}
+                </p>
+              ) : null}
+
               <div className="patient-partner__footer">
                 <div className="patient-partner__footer-left">
                   <span className="patient-partner__footer-label">Selected Partner</span>
@@ -3606,10 +3860,12 @@ const PatientSelectionOverlay = ({
                 <button
                   type="button"
                   className={`patient-partner__confirm${selectedCollectionPartner?.serviceable ? ' is-active' : ''}`}
-                  onClick={handleConfirmCollectionPartner}
-                  disabled={!selectedCollectionPartner?.serviceable}
+                  onClick={() => {
+                    void handleConfirmCollectionPartner();
+                  }}
+                  disabled={!selectedCollectionPartner?.serviceable || partnerConfirmSubmitting}
                 >
-                  Confirm
+                  {partnerConfirmSubmitting ? 'Please wait…' : 'Confirm'}
                 </button>
               </div>
             </div>

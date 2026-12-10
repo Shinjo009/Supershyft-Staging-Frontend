@@ -4,9 +4,12 @@ import { packageHasFastingData, packageHasReportDuration } from '../utils/diagno
 
 const PACKAGES_CACHE_TTL_MS = 120000;
 const PACKAGES_LIST_CACHE_VERSION = 2;
+const PACKAGE_GROUPS_CACHE_VERSION = 1;
 
 let packagesListCache = null;
 let packagesListInFlight = null;
+let packageGroupsCache = null;
+let packageGroupsInFlight = null;
 let filterChipsCache = null;
 let filterChipsInFlight = null;
 
@@ -19,6 +22,17 @@ export const getCachedDiagnosticPackagesList = () => {
     && packagesListCache.version === PACKAGES_LIST_CACHE_VERSION
     && packagesListCache.expiresAt > Date.now()) {
     return packagesListCache.value;
+  }
+  return null;
+};
+
+export const getCachedDiagnosticPackageGroups = () => {
+  const token = getCacheToken();
+  if (packageGroupsCache
+    && packageGroupsCache.token === token
+    && packageGroupsCache.version === PACKAGE_GROUPS_CACHE_VERSION
+    && packageGroupsCache.expiresAt > Date.now()) {
+    return packageGroupsCache.value;
   }
   return null;
 };
@@ -36,6 +50,8 @@ export const getCachedDiagnosticPackageFilterChips = () => {
 export const invalidateDiagnosticPackagesCache = () => {
   packagesListCache = null;
   packagesListInFlight = null;
+  packageGroupsCache = null;
+  packageGroupsInFlight = null;
   filterChipsCache = null;
   filterChipsInFlight = null;
 };
@@ -92,6 +108,79 @@ const fetchDiagnosticPackagesList = async (_payload, options = {}) => {
 };
 
 export const listDiagnosticPackages = fetchDiagnosticPackagesList;
+
+/**
+ * GET /diagnostic-packages/groups — one row per package (not per lab).
+ * Default query for Packages screen: type=public_package&package_for=public
+ */
+export const listDiagnosticPackageGroups = async (_payload, options = {}) => {
+  const query = {
+    type: options?.type ?? _payload?.type ?? 'public_package',
+    package_for: options?.packageFor ?? options?.package_for ?? _payload?.packageFor ?? _payload?.package_for ?? 'public',
+    gender: options?.gender ?? _payload?.gender,
+    tag: options?.tag ?? _payload?.tag,
+    filter_chip: options?.filterChip ?? options?.filter_chip ?? _payload?.filterChip ?? _payload?.filter_chip,
+  };
+
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === '') {
+      return;
+    }
+    params.append(key, String(value));
+  });
+
+  const queryString = params.toString();
+  const path = queryString
+    ? `/diagnostic-packages/groups?${queryString}`
+    : '/diagnostic-packages/groups';
+  const response = await authorizedGet(path);
+  return extractListPayload(response);
+};
+
+export const listDiagnosticPackageGroupsCached = async (_payload, options = {}) => {
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const token = getCacheToken();
+  const type = options?.type ?? _payload?.type ?? 'public_package';
+  const packageFor = options?.packageFor ?? options?.package_for ?? _payload?.packageFor ?? _payload?.package_for ?? 'public';
+  const cacheKey = `${type}|${packageFor}`;
+
+  if (!forceRefresh
+    && packageGroupsCache
+    && packageGroupsCache.token === token
+    && packageGroupsCache.version === PACKAGE_GROUPS_CACHE_VERSION
+    && packageGroupsCache.cacheKey === cacheKey
+    && packageGroupsCache.expiresAt > Date.now()) {
+    return packageGroupsCache.value;
+  }
+
+  if (!forceRefresh
+    && packageGroupsInFlight
+    && packageGroupsInFlight.token === token
+    && packageGroupsInFlight.cacheKey === cacheKey) {
+    return packageGroupsInFlight.promise;
+  }
+
+  const promise = listDiagnosticPackageGroups(_payload, options)
+    .then((value) => {
+      packageGroupsCache = {
+        token,
+        value,
+        cacheKey,
+        version: PACKAGE_GROUPS_CACHE_VERSION,
+        expiresAt: Date.now() + PACKAGES_CACHE_TTL_MS,
+      };
+      return value;
+    })
+    .finally(() => {
+      if (packageGroupsInFlight?.token === token && packageGroupsInFlight?.cacheKey === cacheKey) {
+        packageGroupsInFlight = null;
+      }
+    });
+
+  packageGroupsInFlight = { token, cacheKey, promise };
+  return promise;
+};
 
 export const listDiagnosticPackagesCached = async (_payload, options = {}) => {
   const hasQueryFilters = Boolean(
@@ -209,9 +298,9 @@ export const listPublicDiagnosticPackageFilterChipsCached = async ({ forceRefres
   return promise;
 };
 
-/** Warm packages list + filter chips while the Packages chunk loads (navbar hover / idle prefetch). */
+/** Warm packages groups + filter chips while the Packages chunk loads (navbar hover / idle prefetch). */
 export const prefetchPackagesPageData = () => {
-  listDiagnosticPackagesCached().catch(() => {});
+  listDiagnosticPackageGroupsCached().catch(() => {});
   listPublicDiagnosticPackageFilterChipsCached().catch(() => {});
 };
 
