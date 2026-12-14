@@ -36,6 +36,8 @@ const LegalConsentModal = ({
   open,
   onAccept,
   onReject,
+  submitting = false,
+  errorMessage = '',
 }) => {
   const [hasReadAndAgreed, setHasReadAndAgreed] = useState(false);
   const [hasReachedBottom, setHasReachedBottom] = useState(false);
@@ -96,7 +98,7 @@ const LegalConsentModal = ({
   };
 
   const handleAccept = () => {
-    if (!hasReachedBottom || !hasReadAndAgreed) {
+    if (!hasReachedBottom || !hasReadAndAgreed || submitting) {
       return;
     }
     onAccept?.();
@@ -145,19 +147,26 @@ const LegalConsentModal = ({
                 </span>
               </label>
 
+              {errorMessage ? (
+                <p className="legal-consent__error" role="alert">
+                  {errorMessage}
+                </p>
+              ) : null}
+
               <div className="legal-consent__actions">
                 <button
                   type="button"
                   className="legal-consent__btn legal-consent__btn--accept"
                   onClick={handleAccept}
-                  disabled={!hasReachedBottom || !hasReadAndAgreed}
+                  disabled={!hasReachedBottom || !hasReadAndAgreed || submitting}
                 >
-                  Accept
+                  {submitting ? 'Saving…' : 'Accept'}
                 </button>
                 <button
                   type="button"
                   className="legal-consent__btn legal-consent__btn--reject"
                   onClick={onReject}
+                  disabled={submitting}
                 >
                   Reject
                 </button>

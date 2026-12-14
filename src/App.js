@@ -68,6 +68,7 @@ import {
   hasAcceptedLegalConsent,
   markLegalConsentAccepted,
 } from './utils/legalConsent';
+import { submitPrivacyTermsConsent } from './services/usersService';
 import {
   prefetchNavbarRoutes,
   prefetchRouteChunk,
@@ -1842,23 +1843,45 @@ function App() {
 
   const legalConsentUserId = selectedAccountId ?? currentUserId;
   const [showLegalConsent, setShowLegalConsent] = useState(false);
+  const [legalConsentSubmitting, setLegalConsentSubmitting] = useState(false);
+  const [legalConsentError, setLegalConsentError] = useState('');
 
   useEffect(() => {
     // Show Terms & Privacy on home after login until the user accepts.
     if (currentPage !== 'home') {
       setShowLegalConsent(false);
+      setLegalConsentError('');
+      setLegalConsentSubmitting(false);
       return;
     }
     setShowLegalConsent(!hasAcceptedLegalConsent(legalConsentUserId));
   }, [currentPage, legalConsentUserId]);
 
-  const handleAcceptLegalConsent = () => {
-    markLegalConsentAccepted(legalConsentUserId);
-    setShowLegalConsent(false);
+  const handleAcceptLegalConsent = async () => {
+    if (legalConsentSubmitting) {
+      return;
+    }
+    setLegalConsentSubmitting(true);
+    setLegalConsentError('');
+    try {
+      await submitPrivacyTermsConsent();
+      markLegalConsentAccepted(legalConsentUserId);
+      setShowLegalConsent(false);
+    } catch (error) {
+      setLegalConsentError(
+        error?.message || 'Could not save your consent. Please try again.',
+      );
+    } finally {
+      setLegalConsentSubmitting(false);
+    }
   };
 
   const handleRejectLegalConsent = () => {
+    if (legalConsentSubmitting) {
+      return;
+    }
     setShowLegalConsent(false);
+    setLegalConsentError('');
     void handleLogout();
   };
 
@@ -1937,6 +1960,8 @@ function App() {
         open={currentPage === 'home' && showLegalConsent}
         onAccept={handleAcceptLegalConsent}
         onReject={handleRejectLegalConsent}
+        submitting={legalConsentSubmitting}
+        errorMessage={legalConsentError}
       />
       <div className="app-background" aria-hidden="true" />
       {currentPage === 'home' && isStandalonePwa() ? (

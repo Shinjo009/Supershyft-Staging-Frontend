@@ -299,3 +299,26 @@ export const getMyUpcomingSlot = async () => {
   }
   return parsedBody && typeof parsedBody === 'object' ? parsedBody : null;
 };
+
+/**
+ * POST /users/me/consent — capture Privacy Policy + Terms & Conditions acceptance.
+ * @returns {Promise<{ is_privacypolicy_termsandconditions_consent_captured: boolean }>}
+ */
+export const submitPrivacyTermsConsent = async () => {
+  const parsedBody = await authorizedUsersRequest('/users/me/consent', 'POST', {
+    privacypolicy_termsandconditions_consent: true,
+  });
+  const data = parsedBody?.data && typeof parsedBody.data === 'object'
+    ? parsedBody.data
+    : parsedBody;
+
+  if (!data || typeof data !== 'object') {
+    throw new Error('Could not save consent. Please try again.');
+  }
+
+  if (data.is_privacypolicy_termsandconditions_consent_captured !== true) {
+    throw new Error('Consent was not captured. Please try again.');
+  }
+
+  return data;
+};
