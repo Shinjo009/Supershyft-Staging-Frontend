@@ -68,7 +68,7 @@ describe('mapHealthExplanationCategoryDetail', () => {
     expect(otherMarkers.map((item) => item.name)).toEqual(['Platelets']);
     expect(otherMarkers[0].detail.meaning).toEqual(['Platelets help stop bleeding.']);
     expect(otherMarkers[0].detail.factors).toEqual([]);
-    expect(otherMarkers[0].detail.explain.userPrompt).toBe('What does my Platelets result mean?');
+    expect(otherMarkers[0].detail.explain.available).toBe(false);
   });
 
   it('still uses the short list when the full list is missing', () => {
