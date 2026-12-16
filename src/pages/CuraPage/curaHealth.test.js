@@ -66,8 +66,8 @@ describe('mapHealthExplanationCategoryDetail', () => {
   it('lists in range results separately, without high or low wording', () => {
     const { otherMarkers } = mapHealthExplanationCategoryDetail(view, 'blood_iron');
     expect(otherMarkers.map((item) => item.name)).toEqual(['Platelets']);
-    expect(otherMarkers[0].detail.meaningParts).toEqual([{ text: 'Platelets help stop bleeding.' }]);
-    expect(otherMarkers[0].detail.limitAvoid).toEqual([]);
+    expect(otherMarkers[0].detail.meaning).toEqual(['Platelets help stop bleeding.']);
+    expect(otherMarkers[0].detail.factors).toEqual([]);
     expect(otherMarkers[0].detail.explain.userPrompt).toBe('What does my Platelets result mean?');
   });
 
@@ -119,5 +119,82 @@ describe('Bio-AI score scale', () => {
     }, 'heart');
     expect(markers[0]).toMatchObject({ isPredicted: true, status: 'Increased risk', unit: 'out of 100', date: '09 Jul 2026' });
     expect(markers[1]).toMatchObject({ isPredicted: false, riskBand: null, date: '10 Dec 2026' });
+  });
+});
+
+describe('written content from the CURA response', () => {
+  const same = 'They measure different things.';
+  const view = {
+    categories: {
+      heart: {
+        id: 'heart',
+        name: 'Heart',
+        about: 'The heart pumps blood.',
+        interpretation: [same],
+        relationships: [{ interpretation: 'Read these together.' }, { interpretation: same }],
+        actions: [{ title: 'Review your results', detail: 'Talk to your doctor.' }],
+        findings: [
+          {
+            id: 'risk:heart', name: 'Heart Health', source_type: 'predicted_risk', status: 'risk_raised',
+            status_label: 'Increased · predicted risk', classification: 'Increased', score: 30, important: true,
+            education: {
+              name: 'Heart Health',
+              factors: ['Smoking', 'How much you move during the day'],
+              bio_ai_expanded: {
+                definition_question: 'What is Heart Health?',
+                short_description: 'How well your heart pumps.',
+                risk_heading: 'What does my risk mean?',
+                risk_band_text: 'You are in the increased group.',
+                risk_meaning: ['Fat can build up.'],
+                influence_heading: 'What can influence this risk?',
+                influencing_factors_note: 'We do not know which apply to you.',
+                diagnosis_question: 'Does this mean I have heart disease?',
+                clinical_limitations: ['No.'],
+                shared_note: 'This is not a diagnosis.',
+              },
+            },
+          },
+          finding('1', 'LDL', 'above_range', {
+            unit: 'mg/dL', reference_low: 0, reference_high: 100,
+            education: { name: 'LDL', if_high: 'High text.', next_step: 'LDL is within range.', why_it_matters: 'Why.', limitations: 'Limit.' },
+          }),
+        ],
+      },
+    },
+  };
+  const detail = mapHealthExplanationCategoryDetail(view, 'heart');
+
+  it('keeps the area text and does not repeat a sentence', () => {
+    expect(detail.fitTogether).toEqual(['Read these together.', same]);
+    expect(detail.nextSteps).toEqual([{ title: 'Review your results', detail: 'Talk to your doctor.' }]);
+    expect(detail.about).toBe('The heart pumps blood.');
+  });
+
+  it('keeps the risk text, including that it is not a diagnosis', () => {
+    expect(detail.markers[0].detail).toMatchObject({
+      whatIsBullets: ['How well your heart pumps.'],
+      meaning: ['You are in the increased group.', 'Fat can build up.'],
+      factorsTitle: 'What can influence this risk?',
+      factorsNote: 'We do not know which apply to you.',
+      limitsTitle: 'Does this mean I have heart disease?',
+      limits: ['No.', 'This is not a diagnosis.'],
+    });
+  });
+
+  it('keeps the lab text and never tells a high result it is within range', () => {
+    const ldl = detail.markers[1].detail;
+    expect(ldl).toMatchObject({
+      meaning: ['High text.'], whyItMatters: ['Why.'], limits: ['Limit.'], labRange: 'Lab range: 0 to 100 mg/dL',
+    });
+    expect(JSON.stringify(ldl)).not.toContain('LDL is within range.');
+  });
+
+  it('judges an earlier result by the lab range instead of always showing green', () => {
+    const toneFor = (extra) => mapHealthExplanationCategoryDetail({
+      categories: { a: { id: 'a', name: 'A', findings: [finding('1', 'LDL', 'above_range', { value: 138, previous_on: '2026-07-09', ...extra })] } },
+    }, 'a').markers[0].detail.timeline[0].tone;
+    expect(toneFor({ previous_value: 142, reference_low: 0, reference_high: 100 })).toBe('outside');
+    expect(toneFor({ previous_value: 90, reference_low: 0, reference_high: 100 })).toBe('ok');
+    expect(toneFor({ previous_value: 90 })).toBe('unknown');
   });
 });

@@ -1631,6 +1631,74 @@
   color: #0aff99;
 }
 
+.cura-page__marker-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: #9a9a9a;
+}
+
+.cura-page__marker-explain-open {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cura-page__area-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cura-page__area-steps li {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 18px;
+  color: #b4b4b4;
+}
+
+.cura-page__area-steps strong {
+  font-weight: 600;
+  color: #fff;
+}
+
+.cura-page__area-about {
+  width: 100%;
+}
+
+.cura-page__area-about summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  list-style: none;
+}
+
+.cura-page__area-about summary::-webkit-details-marker {
+  display: none;
+}
+
+.cura-page__area-about[open] .cura-page__area-marker-chevron {
+  transform: rotate(180deg);
+}
+
 /* Predicted risks use the Disease Detail colours for their band. */
 .cura-page__area-marker--band-healthy .cura-page__area-marker-name,
 .cura-page__area-marker--band-healthy .cura-page__area-marker-score {
@@ -1781,8 +1849,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
-  appearance: none;
 }
 
 /* Figma 9745:27692 — marker explanation */
@@ -2123,6 +2189,68 @@
   box-shadow: 0 0 8px 0 #0aff99;
 }
 
+.cura-page__marker-timeline-pin--outside {
+  background: #f7ec33;
+  box-shadow: 0 0 8px 0 #f7ec33;
+}
+
+.cura-page__marker-timeline-pin--unknown,
+.cura-page__marker-timeline-pin--band-unknown {
+  background: #9a9a9a;
+}
+
+.cura-page__marker-timeline-pin--band-healthy,
+.cura-page__area-marker--band-healthy .cura-page__marker-timeline-pin--alert,
+.cura-page__area-marker--band-healthy .cura-page__marker-timeline-badge i {
+  background: #90df9e;
+  box-shadow: 0 0 8px 0 #90df9e;
+}
+
+.cura-page__area-marker--band-healthy .cura-page__marker-timeline-badge {
+  border-color: #90df9e4d;
+  background: #90df9e1a;
+  color: #90df9e;
+}
+
+.cura-page__marker-timeline-pin--band-increased,
+.cura-page__area-marker--band-increased .cura-page__marker-timeline-pin--alert,
+.cura-page__area-marker--band-increased .cura-page__marker-timeline-badge i {
+  background: #dac15a;
+  box-shadow: 0 0 8px 0 #dac15a;
+}
+
+.cura-page__area-marker--band-increased .cura-page__marker-timeline-badge {
+  border-color: #dac15a4d;
+  background: #dac15a1a;
+  color: #dac15a;
+}
+
+.cura-page__marker-timeline-pin--band-high,
+.cura-page__area-marker--band-high .cura-page__marker-timeline-pin--alert,
+.cura-page__area-marker--band-high .cura-page__marker-timeline-badge i {
+  background: #ee8b48;
+  box-shadow: 0 0 8px 0 #ee8b48;
+}
+
+.cura-page__area-marker--band-high .cura-page__marker-timeline-badge {
+  border-color: #ee8b484d;
+  background: #ee8b481a;
+  color: #ee8b48;
+}
+
+.cura-page__marker-timeline-pin--band-very-high,
+.cura-page__area-marker--band-very-high .cura-page__marker-timeline-pin--alert,
+.cura-page__area-marker--band-very-high .cura-page__marker-timeline-badge i {
+  background: #e95d5c;
+  box-shadow: 0 0 8px 0 #e95d5c;
+}
+
+.cura-page__area-marker--band-very-high .cura-page__marker-timeline-badge {
+  border-color: #e95d5c4d;
+  background: #e95d5c1a;
+  color: #e95d5c;
+}
+
 .cura-page__marker-meaning {
   margin: 0;
   font-size: 12px;
@@ -2134,79 +2262,6 @@
 .cura-page__marker-meaning strong {
   font-weight: 700;
   color: #c4c4c4;
-}
-
-.cura-page__marker-limit {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding: 13px;
-  border-radius: 16px;
-  border: 1px solid rgba(236, 72, 153, 0.3);
-  background: rgba(80, 7, 36, 0.2);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-
-.cura-page__marker-limit-head {
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.cura-page__marker-limit-icon {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.cura-page__marker-limit-icon img {
-  display: block;
-}
-
-.cura-page__marker-limit-head h4 {
-  margin: 0;
-  padding-left: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  letter-spacing: 0.3px;
-  color: #e95d5c;
-}
-
-.cura-page__marker-limit-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 2px 0 0;
-  list-style: none;
-}
-
-.cura-page__marker-limit-list li {
-  position: relative;
-  padding-left: 10px;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 15.13px;
-  color: #cbd5e1;
-}
-
-.cura-page__marker-limit-list li::before {
-  content: '•';
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: #64748b;
 }
 
 .cura-page__nutrition-card {

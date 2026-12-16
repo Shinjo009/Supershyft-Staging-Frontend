@@ -137,20 +137,30 @@ const mapCategoryChip = (category) => {
   };
 };
 
+// An earlier result is judged against the same lab range. Without one, its dot stays neutral.
+const previousTone = ({ previous_value: value, reference_low: low, reference_high: high }) => {
+  const hasLow = low !== null && low !== undefined;
+  const hasHigh = high !== null && high !== undefined;
+  if (!hasLow && !hasHigh) {
+    return 'unknown';
+  }
+  return (hasLow && value < low) || (hasHigh && value > high) ? 'outside' : 'ok';
+};
+
 const buildTimeline = (finding) => {
   const points = [];
   if (finding.previous_value != null && finding.previous_on) {
     points.push({
       label: formatDisplayDate(finding.previous_on),
       value: formatMarkerValue(finding.previous_value),
-      tone: 'ok',
+      tone: previousTone(finding),
     });
   }
   if (finding.previous_score != null && finding.previous_on && finding.value == null) {
     points.push({
       label: formatDisplayDate(finding.previous_on),
       value: formatMarkerValue(finding.previous_score),
-      tone: 'ok',
+      tone: `band-${getRiskBand(finding.previous_score)?.key || 'unknown'}`,
     });
   }
   const latestValue = finding.value ?? finding.score;
@@ -170,41 +180,70 @@ const buildTimeline = (finding) => {
   return points.slice(-3);
 };
 
+const textList = (value) => (Array.isArray(value) ? value : [value])
+  .map((item) => String(item || '').trim())
+  .filter(Boolean);
+
+const formatLabRange = ({ reference_low: low, reference_high: high, unit }) => {
+  const hasLow = low !== null && low !== undefined;
+  const hasHigh = high !== null && high !== undefined;
+  const suffix = unit ? ` ${unit}` : '';
+  if (hasLow && hasHigh) {
+    return `Lab range: ${formatMarkerValue(low)} to ${formatMarkerValue(high)}${suffix}`;
+  }
+  if (hasHigh) {
+    return `Lab range: up to ${formatMarkerValue(high)}${suffix}`;
+  }
+  if (hasLow) {
+    return `Lab range: ${formatMarkerValue(low)}${suffix} or more`;
+  }
+  return '';
+};
+
 const mapFindingToMarker = (finding) => {
   const education = finding?.education && typeof finding.education === 'object'
     ? finding.education
     : null;
-  const definitionPoints = Array.isArray(education?.definition_points)
-    ? education.definition_points.filter(Boolean)
-    : [];
+  const isPredicted = finding.source_type === 'predicted_risk';
+  const bioAi = isPredicted && education?.bio_ai_expanded ? education.bio_ai_expanded : null;
+  const statusText = finding.status_label || finding.status || '—';
+  // The Predicted tag already says this, so the status only needs the level.
+  const displayStatus = isPredicted
+    ? statusText.replace(/\s*·?\s*predicted risk$/i, ' risk')
+    : statusText;
+  const definitionPoints = textList(education?.definition_points);
   const whatIsBullets = definitionPoints.length > 0
     ? definitionPoints
-    : [
-      education?.what_it_is || finding.explain || `${finding.name} is one of your health markers.`,
-      finding.status_label ? `Current status: ${finding.status_label}.` : null,
-      finding.classification ? `Classification: ${finding.classification}.` : null,
-    ].filter(Boolean);
+    : textList(
+      bioAi?.short_description
+      || education?.what_it_is
+      || finding.explain
+      || `${finding.name} is one of your health markers.`,
+    );
 
   const status = String(finding.status || '');
   // Only results marked by the report get high or low wording.
   const isFlagged = Boolean(finding.important);
   const direction = status.includes('below') ? 'low' : 'high';
-  let meaningSource = finding.explain || '';
-  if (isFlagged) {
-    meaningSource = (direction === 'low' ? education?.if_low : education?.if_high) || meaningSource;
+  const directionText = direction === 'low' ? education?.if_low : education?.if_high;
+  // The report library writes `next_step` for a result inside the range, so it is only true there.
+  const inRangeText = finding.status === 'within_range' ? education?.next_step : '';
+  let meaning = textList((isFlagged && directionText) || inRangeText || finding.explain);
+  if (bioAi) {
+    meaning = [
+      ...textList(bioAi.risk_band_text || bioAi.risk_band_limitation),
+      ...textList(bioAi.risk_meaning),
+    ];
   }
-  const factors = isFlagged && Array.isArray(education?.factors) ? education.factors.filter(Boolean) : [];
+  // These are things that can change a result, not things to avoid: they include age, family
+  // history and activity. A prediction keeps its note that CURA cannot tell which ones apply.
+  const factors = isFlagged || isPredicted ? textList(education?.factors) : [];
   const actions = isFlagged && Array.isArray(education?.actions) ? education.actions.filter(Boolean) : [];
-  const questions = Array.isArray(education?.questions) ? education.questions.filter(Boolean) : [];
-
-  const isPredicted = finding.source_type === 'predicted_risk';
-  const statusText = finding.status_label || finding.status || '—';
 
   return {
     id: finding.id,
     name: finding.name || 'Marker',
-    // The Predicted tag already says this, so the status only needs the level.
-    status: isPredicted ? statusText.replace(/\s*·?\s*predicted risk$/i, ' risk') : statusText,
+    status: displayStatus,
     isPredicted,
     date: formatDisplayDate(finding.measured_on),
     score: isPredicted ? finding.score ?? null : null,
@@ -213,22 +252,29 @@ const mapFindingToMarker = (finding) => {
     unit: finding.unit || (finding.score != null ? 'out of 100' : ''),
     tone: markerTone(finding),
     detail: {
-      whatIsTitle: education?.name ? `What is ${education.name}?` : `What is ${finding.name}?`,
+      whatIsTitle: bioAi?.definition_question || `What is ${education?.name || finding.name}?`,
       whatIsBullets,
-      timelineTitle: `Your ${finding.name} levels over time`,
-      timelineUnit: finding.unit || '',
-      timelineStatus: finding.status_label || finding.status || '',
+      whyItMatters: isPredicted ? [] : textList(education?.why_it_matters),
+      timelineTitle: `Your ${finding.name} ${isPredicted ? 'score' : 'levels'} over time`,
+      timelineUnit: isPredicted ? 'out of 100' : finding.unit || '',
+      timelineStatus: displayStatus,
       timeline: buildTimeline(finding),
-      meaningTitle: 'What your results mean?',
-      meaningParts: meaningSource
-        ? [{ text: meaningSource }]
-        : [{ text: finding.explain || 'Your latest results help explain this part of your health.' }],
-      limitAvoid: factors.slice(0, 4),
-      prefer: actions.slice(0, 4),
+      labRange: isPredicted ? '' : formatLabRange(finding),
+      meaningTitle: bioAi?.risk_heading || 'What does my result mean?',
+      meaning: meaning.length > 0
+        ? meaning
+        : ['Your latest results help explain this part of your health.'],
+      factorsTitle: bioAi?.influence_heading || 'What can affect this result?',
+      factors,
+      factorsNote: bioAi?.influencing_factors_note || '',
+      limitsTitle: bioAi?.diagnosis_question || 'Good to know',
+      limits: bioAi
+        ? [...textList(bioAi.clinical_limitations), ...textList(bioAi.shared_note)]
+        : textList(education?.limitations),
       explain: {
-        userPrompt: isFlagged
-          ? (questions[0] || `Why is my ${finding.name} ${direction}?`)
-          : `What does my ${finding.name} result mean?`,
+        // The card already holds the rest of the text, so this only opens when there are steps to add.
+        available: !isPredicted && actions.length > 0,
+        userPrompt: `What can I do about my ${finding.name}?`,
         summaryParts: [
           { text: `Your ${finding.name} is `, muted: true },
           { text: finding.status_label || direction, bold: true },
@@ -241,13 +287,12 @@ const mapFindingToMarker = (finding) => {
         ],
         steps: factors.slice(0, 3).map((factor) => ({
           title: factor,
-          body: education?.common_factors || finding.explain || 'This factor can influence your result.',
         })),
         nextStepsTitle: 'Next Steps you can take',
         nextSteps: actions.length > 0
           ? actions.slice(0, 3)
           : [
-            education?.next_step,
+            inRangeText,
             education?.limitations,
             'Discuss these results with your doctor if you have questions.',
           ].filter(Boolean),
@@ -296,6 +341,19 @@ export const mapHealthExplanationCategoryDetail = (view, areaId) => {
     title: category.name,
     userPrompt: category.primary_action?.question || `Tell me more about ${category.name}.`,
     bullets: bullets.length > 0 ? bullets : [category.name],
+    // How the results fit together. The same sentence can arrive in both fields.
+    fitTogether: [...new Set([
+      ...textList(category.insight),
+      ...(Array.isArray(category.relationships)
+        ? category.relationships.flatMap((item) => textList(item.interpretation))
+        : []),
+      ...textList(category.interpretation),
+      ...textList(category.caveat),
+    ])],
+    nextSteps: (Array.isArray(category.actions) ? category.actions : [])
+      .filter((item) => item?.title)
+      .map((item) => ({ title: item.title, detail: item.detail || '' })),
+    about: String(category.about || '').trim(),
     markers: findings.map(mapFindingToMarker),
     otherMarkers: otherResults.map(mapFindingToMarker),
     suggestions,

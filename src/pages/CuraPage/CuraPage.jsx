@@ -15,7 +15,6 @@ import healthDotSrc from '../../images/cura/dot-cyan.svg';
 import areaBulletSrc from '../../images/cura/area-bullet.svg';
 import bloodDropsSrc from '../../images/cura/blood-drops.svg';
 import markerDividerSrc from '../../images/cura/marker-divider.svg';
-import markerWarningSrc from '../../images/cura/marker-warning.svg';
 import clipboardListSrc from '../../images/cura/clipboard-list.svg';
 import infoSrc from '../../images/cura/info-figma.svg';
 import closeSrc from '../../images/cura/close.svg';
@@ -294,6 +293,28 @@ const MarkerChevron = () => (
   </svg>
 );
 
+const CardBullets = ({ items }) => (
+  <ul className="cura-page__area-detail-bullets">
+    {items.map((item) => (
+      <li key={item}>
+        <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
+        <span>{item}</span>
+      </li>
+    ))}
+  </ul>
+);
+
+const MarkerSection = ({ title, children }) => (
+  <div className="cura-page__marker-section">
+    <h3 className="cura-page__marker-section-title">{title}</h3>
+    {children}
+  </div>
+);
+
+const CardParagraphs = ({ items }) => items.map((item) => (
+  <p key={item} className="cura-page__marker-meaning">{item}</p>
+));
+
 const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
   const detail = marker.detail;
 
@@ -334,27 +355,14 @@ const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
       {marker.riskBand ? <RiskScale score={marker.score} band={marker.riskBand} /> : null}
 
       {expanded && detail ? (
-        <button
-          type="button"
-          className="cura-page__marker-expand"
-          onClick={() => onOpenExplain?.(marker.id)}
-          aria-label={`Open explanation for ${marker.name}`}
-        >
+        <div className="cura-page__marker-expand">
           <div className="cura-page__marker-divider" aria-hidden="true">
             <img src={markerDividerSrc} alt="" width={270} height={1} />
           </div>
 
-          <div className="cura-page__marker-section">
-            <h3 className="cura-page__marker-section-title">{detail.whatIsTitle}</h3>
-            <ul className="cura-page__area-detail-bullets">
-              {detail.whatIsBullets.map((bullet) => (
-                <li key={bullet}>
-                  <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
-                  <span>{bullet}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <MarkerSection title={detail.whatIsTitle}>
+            <CardBullets items={detail.whatIsBullets} />
+          </MarkerSection>
 
           <div className="cura-page__marker-section">
             <h3 className="cura-page__marker-section-title">{detail.timelineTitle}</h3>
@@ -392,35 +400,42 @@ const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
                 </div>
               </div>
             </div>
+            {detail.labRange ? <p className="cura-page__marker-note">{detail.labRange}</p> : null}
           </div>
 
-          <div className="cura-page__marker-section">
-            <h3 className="cura-page__marker-section-title">{detail.meaningTitle}</h3>
-            <p className="cura-page__marker-meaning">
-              {(detail.meaningParts || []).map((part, index) => (
-                part.bold
-                  ? <strong key={`m-${index}`}>{part.text}</strong>
-                  : <span key={`m-${index}`}>{part.text}</span>
-              ))}
-            </p>
-          </div>
+          <MarkerSection title={detail.meaningTitle}>
+            <CardParagraphs items={detail.meaning} />
+          </MarkerSection>
 
-          {detail.limitAvoid.length > 0 ? (
-            <div className="cura-page__marker-limit">
-              <div className="cura-page__marker-limit-head">
-                <span className="cura-page__marker-limit-icon" aria-hidden="true">
-                  <img src={markerWarningSrc} alt="" width={16} height={16} />
-                </span>
-                <h4>Limit or avoid</h4>
-              </div>
-              <ul className="cura-page__marker-limit-list">
-                {detail.limitAvoid.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+          {detail.whyItMatters.length > 0 ? (
+            <MarkerSection title="Why it matters">
+              <CardParagraphs items={detail.whyItMatters} />
+            </MarkerSection>
           ) : null}
-        </button>
+
+          {detail.factors.length > 0 ? (
+            <MarkerSection title={detail.factorsTitle}>
+              <CardBullets items={detail.factors} />
+              {detail.factorsNote ? <p className="cura-page__marker-note">{detail.factorsNote}</p> : null}
+            </MarkerSection>
+          ) : null}
+
+          {detail.limits.length > 0 ? (
+            <MarkerSection title={detail.limitsTitle}>
+              <CardParagraphs items={detail.limits} />
+            </MarkerSection>
+          ) : null}
+
+          {onOpenExplain && detail.explain.available ? (
+            <button
+              type="button"
+              className="cura-page__marker-explain-open"
+              onClick={() => onOpenExplain(marker.id)}
+            >
+              {detail.explain.userPrompt}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -1411,14 +1426,13 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                       <div className="cura-page__area-detail-card">
                         <h2 className="cura-page__area-detail-title">{areaDetail.title}</h2>
 
-                        <ul className="cura-page__area-detail-bullets">
-                          {areaDetail.bullets.map((bullet) => (
-                            <li key={bullet}>
-                              <img src={areaBulletSrc} alt="" width={5} height={17} aria-hidden="true" />
-                              <span>{bullet}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <CardBullets items={areaDetail.bullets} />
+
+                        {areaDetail.fitTogether.length > 0 ? (
+                          <MarkerSection title="How your results fit together">
+                            <CardParagraphs items={areaDetail.fitTogether} />
+                          </MarkerSection>
+                        ) : null}
 
                         {predictedMarkers.length > 0 ? (
                           <div className="cura-page__area-detail-markers">
@@ -1437,6 +1451,29 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                           <div className="cura-page__area-detail-markers">
                             {visibleMeasured.map(renderMarker)}
                           </div>
+                        ) : null}
+
+                        {areaDetail.nextSteps.length > 0 ? (
+                          <MarkerSection title="What you can do next">
+                            <ul className="cura-page__area-steps">
+                              {areaDetail.nextSteps.map((step) => (
+                                <li key={step.title}>
+                                  <strong>{step.title}</strong>
+                                  {step.detail ? <span>{step.detail}</span> : null}
+                                </li>
+                              ))}
+                            </ul>
+                          </MarkerSection>
+                        ) : null}
+
+                        {areaDetail.about ? (
+                          <details className="cura-page__area-about">
+                            <summary>
+                              More about {areaDetail.title}
+                              <MarkerChevron />
+                            </summary>
+                            <p className="cura-page__marker-meaning">{areaDetail.about}</p>
+                          </details>
                         ) : null}
                       </div>
                     </div>
@@ -1460,7 +1497,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               }
 
               if (entry.type === 'explain') {
-                const marker = areaDetail.markers.find((item) => item.id === entry.markerId);
+                const marker = [...areaDetail.markers, ...areaDetail.otherMarkers]
+                  .find((item) => item.id === entry.markerId);
                 const explain = marker?.detail?.explain;
                 if (!explain) {
                   return null;
@@ -1496,7 +1534,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                                 <span className="cura-page__marker-explain-step-num">{index + 1}</span>
                                 <h3>{step.title}</h3>
                               </div>
-                              <p>{step.body}</p>
+                              {step.body ? <p>{step.body}</p> : null}
                             </div>
                           ))}
                         </div>
