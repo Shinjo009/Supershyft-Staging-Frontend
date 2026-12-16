@@ -2141,3 +2141,64 @@
 .blood-markers-page__cancer-date--latest {
   color: #fff;
 }
+
+/* Results with no reference range: listed in neutral colours, never rated. */
+.blood-markers-page__no-range {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.blood-markers-page__no-range-title {
+  margin: 0;
+  color: #fff;
+  font-family: "Lato", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.blood-markers-page__no-range-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.blood-markers-page__no-range-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.blood-markers-page__no-range-row + .blood-markers-page__no-range-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.blood-markers-page__no-range-copy {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.blood-markers-page__no-range-note {
+  color: #9a9a9a;
+  font-family: "DM Sans", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.blood-markers-page__no-range .blood-markers-page__view-all-value {
+  flex-shrink: 0;
+  max-width: 45%;
+  text-align: right;
+}

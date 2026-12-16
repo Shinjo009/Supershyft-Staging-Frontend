@@ -48,8 +48,10 @@ import allergyEnvironmentIcon from '../../images/allergy-icon-environment.svg';
 import allergyWorkplaceIcon from '../../images/allergy-icon-workplace.svg';
 import CancerMarkersView from './CancerMarkersView';
 import { buildReportScreenMarkers, classifyReportGroupName, isCancerMarkerTest } from '../../utils/reportScreenMarkers';
+import { hasRangeBound, hasReferenceRange } from '../../utils/bloodMarkerRange';
 
-const FILTERS = ['Optimal', 'Marginal', 'Critical', 'Allergies', 'Cancer'];
+const NO_RANGE_FILTER = 'No Range';
+const FILTERS = ['Optimal', 'Marginal', 'Critical', NO_RANGE_FILTER, 'Allergies', 'Cancer'];
 
 /** Set to `true` to show history timelines on blood marker stack cards. */
 const BLOOD_MARKER_CARD_HISTORY_ENABLED = true;
@@ -58,6 +60,7 @@ const EMPTY_FILTER_MESSAGE = {
   Critical: 'No Critical Markers Detected',
   Marginal: 'No Marginal Markers Detected',
   Optimal: 'No Optimal Markers Detected',
+  [NO_RANGE_FILTER]: 'Every Marker Has a Reference Range',
   Allergies: 'No Allergy Markers Detected',
 };
 
@@ -560,7 +563,7 @@ const applyLatestTrendToTest = (test, trendsByKey = {}) => {
     ? Number(latest.value)
     : test.rawValue;
   const hasValue = Number.isFinite(Number(latestValue));
-  const hasRanges = Number.isFinite(Number(test.normalMin)) && Number.isFinite(Number(test.normalMax));
+  const hasRanges = hasReferenceRange(test.normalMin, test.normalMax);
   const isClassifiable = hasValue && hasRanges;
 
   return {
@@ -778,7 +781,7 @@ const buildSectionsFromGroupedTrends = (groupedGroups, trendsByKey = {}, rangeLo
 
       if (
         (test.rawValue !== null && Number.isFinite(test.rawValue))
-        || (Number.isFinite(Number(test.normalMin)) && Number.isFinite(Number(test.normalMax)))
+        || hasReferenceRange(test.normalMin, test.normalMax)
       ) {
         section.tests.push(test);
       }
@@ -868,7 +871,7 @@ const buildSectionsFromApi = (payloadOrGroups, trendsByKey = {}) => {
 
       if (
         (mapped.rawValue !== null && Number.isFinite(mapped.rawValue))
-        || (Number.isFinite(Number(mapped.normalMin)) && Number.isFinite(Number(mapped.normalMax)))
+        || hasReferenceRange(mapped.normalMin, mapped.normalMax)
       ) {
         const dup = section.tests.some((existing) => testMatchesTrend(existing, mapped.parameter_key, {
           parameter: mapped.title,
@@ -920,10 +923,10 @@ const buildPriorPackageTest = (key, entry, index, rangeSource = null) => {
 
   const title = humanizeBloodParameterName(entry?.parameter || key);
   const value = Number(latest.value);
-  const normalMin = Number.isFinite(Number(rangeSource?.normalMin))
+  const normalMin = hasRangeBound(rangeSource?.normalMin)
     ? Number(rangeSource.normalMin)
     : null;
-  const normalMax = Number.isFinite(Number(rangeSource?.normalMax))
+  const normalMax = hasRangeBound(rangeSource?.normalMax)
     ? Number(rangeSource.normalMax)
     : null;
   const hasRanges = normalMin !== null && normalMax !== null;
@@ -980,10 +983,10 @@ const attachPriorPackageMarkers = (sections, trendsByKey = {}) => {
 
     const rangeSource = next
       .flatMap((section) => collectSectionTests(section))
-      .find((test) => testMatchesTrend(test, key, entry) && Number.isFinite(Number(test.normalMin)));
+      .find((test) => testMatchesTrend(test, key, entry) && hasRangeBound(test.normalMin));
 
     const test = buildPriorPackageTest(key, entry, index, rangeSource || null);
-    if (!test || !test.isClassifiable) {
+    if (!test) {
       return;
     }
 
@@ -1006,7 +1009,7 @@ const attachPriorPackageMarkers = (sections, trendsByKey = {}) => {
 
   return next
     .map((section) => finalizeSectionClassification(section))
-    .filter((section) => section.tests.length > 0)
+    .filter((section) => section.tests.length > 0 || section.noReferenceRangeHiddenCount > 0)
     .sort((a, b) => {
       const aOther = String(a.organ || '').toLowerCase() === 'other';
       const bOther = String(b.organ || '').toLowerCase() === 'other';
@@ -1122,7 +1125,7 @@ const BloodMarkerHistoryTimeline = ({
   const resolved = points.map((point, index) => {
     const isLatest = index === points.length - 1;
     const pointRisk = (
-      Number.isFinite(Number(normalMin)) && Number.isFinite(Number(normalMax))
+      hasReferenceRange(normalMin, normalMax)
         ? getRiskTypeFromBounds(point.value, normalMin, normalMax)
         : currentRiskType
     );
@@ -1410,6 +1413,33 @@ const BloodMarkersViewAllPopup = ({
   );
 };
 
+/** Results the report gives no reference range for. They are listed, never rated. */
+const NoRangeSection = ({ section }) => (
+  <section className="blood-markers-page__no-range">
+    <h2 className="blood-markers-page__no-range-title">{section.organ}</h2>
+    <ul className="blood-markers-page__no-range-list">
+      {section.unclassifiedTests.map((test) => {
+        const points = Array.isArray(test.historyPoints) ? test.historyPoints : [];
+        const date = formatBloodMarkerHistoryDate(points[points.length - 1]?.date);
+        return (
+          <li key={test.id} className="blood-markers-page__no-range-row">
+            <div className="blood-markers-page__no-range-copy">
+              <span className="blood-markers-page__view-all-marker">{test.title}</span>
+              <span className="blood-markers-page__no-range-note">
+                {date ? `No range available · ${date}` : 'No range available'}
+              </span>
+            </div>
+            <span className="blood-markers-page__view-all-value">
+              {test.value}
+              {test.unit ? <span className="blood-markers-page__view-all-unit">{` ${test.unit}`}</span> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+);
+
 const BloodMarkersParameterRows = ({ rows, keyPrefix = '' }) => {
   const out = [];
   let detailQueue = [];
@@ -1681,8 +1711,8 @@ const BloodMarkerDetailView = ({ marker, onBack, trendsByParameterKey = {} }) =>
     description: shouldWaitForDiagnosticData
       ? (isDiagnosticLoading ? '' : (diagnosticDescription || 'No details provided in report.'))
       : baseDetail.description,
-    normalMin: Number.isFinite(Number(marker?.normalMin)) ? Number(marker.normalMin) : baseDetail.normalMin,
-    normalMax: Number.isFinite(Number(marker?.normalMax)) ? Number(marker.normalMax) : baseDetail.normalMax,
+    normalMin: hasRangeBound(marker?.normalMin) ? Number(marker.normalMin) : baseDetail.normalMin,
+    normalMax: hasRangeBound(marker?.normalMax) ? Number(marker.normalMax) : baseDetail.normalMax,
     causes: [],
     effects: [],
   };
@@ -2902,12 +2932,18 @@ const BloodMarkersPage = ({
     if (activeFilter === 'Allergies') {
       return reportAllergySections || [];
     }
-    return apiSections.filter((section) => section.category === activeFilter);
+    if (activeFilter === NO_RANGE_FILTER) {
+      return apiSections.filter((section) => section.unclassifiedTests.length > 0);
+    }
+    return apiSections.filter((section) => (
+      section.category === activeFilter && section.tests.length > 0
+    ));
   }, [activeFilter, apiSections, reportAllergySections]);
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredSections = normalizedQuery
     ? sections.filter((section) => {
-        const markerText = section.tests.map((test) => test.marker.toLowerCase()).join(' ');
+        const searchableTests = activeFilter === NO_RANGE_FILTER ? section.unclassifiedTests : section.tests;
+        const markerText = searchableTests.map((test) => test.marker.toLowerCase()).join(' ');
         return section.organ.toLowerCase().includes(normalizedQuery)
           || section.parameters.toLowerCase().includes(normalizedQuery)
           || markerText.includes(normalizedQuery);
@@ -3001,6 +3037,10 @@ const BloodMarkersPage = ({
           <p className="blood-markers-page__empty" role="status">
             {EMPTY_FILTER_MESSAGE[activeFilter]}
           </p>
+        ) : activeFilter === NO_RANGE_FILTER ? (
+          filteredSections.map((section) => (
+            <NoRangeSection key={section.id} section={section} />
+          ))
         ) : (
           filteredSections.map((section) => (
             <BloodMarkerStackSection

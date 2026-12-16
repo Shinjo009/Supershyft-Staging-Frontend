@@ -183,12 +183,16 @@ const mapFindingToMarker = (finding) => {
       finding.classification ? `Classification: ${finding.classification}.` : null,
     ].filter(Boolean);
 
-  const direction = String(finding.status || '').includes('below') ? 'low' : 'high';
-  const meaningSource = direction === 'low'
-    ? (education?.if_low || finding.explain || '')
-    : (education?.if_high || finding.explain || '');
-  const factors = Array.isArray(education?.factors) ? education.factors.filter(Boolean) : [];
-  const actions = Array.isArray(education?.actions) ? education.actions.filter(Boolean) : [];
+  const status = String(finding.status || '');
+  // Only results marked by the report get high or low wording.
+  const isFlagged = Boolean(finding.important);
+  const direction = status.includes('below') ? 'low' : 'high';
+  let meaningSource = finding.explain || '';
+  if (isFlagged) {
+    meaningSource = (direction === 'low' ? education?.if_low : education?.if_high) || meaningSource;
+  }
+  const factors = isFlagged && Array.isArray(education?.factors) ? education.factors.filter(Boolean) : [];
+  const actions = isFlagged && Array.isArray(education?.actions) ? education.actions.filter(Boolean) : [];
   const questions = Array.isArray(education?.questions) ? education.questions.filter(Boolean) : [];
 
   return {
@@ -212,7 +216,9 @@ const mapFindingToMarker = (finding) => {
       limitAvoid: factors.slice(0, 4),
       prefer: actions.slice(0, 4),
       explain: {
-        userPrompt: questions[0] || `Why is my ${finding.name} ${direction}?`,
+        userPrompt: isFlagged
+          ? (questions[0] || `Why is my ${finding.name} ${direction}?`)
+          : `What does my ${finding.name} result mean?`,
         summaryParts: [
           { text: `Your ${finding.name} is `, muted: true },
           { text: finding.status_label || direction, bold: true },
@@ -251,9 +257,19 @@ export const mapHealthExplanationCategoryDetail = (view, areaId) => {
     return null;
   }
 
-  const findings = Array.isArray(category.important_findings) && category.important_findings.length > 0
-    ? category.important_findings
-    : (Array.isArray(category.findings) ? category.findings.filter((item) => item.important) : []);
+  // `important_findings` is capped at three, which can hide an out of range result.
+  // `findings` is the full list for the area, so use it whenever it is available.
+  const allFindings = Array.isArray(category.findings) ? category.findings : [];
+  const outOfRange = allFindings.filter((item) => item.important);
+  const findings = outOfRange.length > 0
+    ? outOfRange
+    : (Array.isArray(category.important_findings) ? category.important_findings : []);
+  const shownIds = new Set(findings.map((item) => item.id));
+  const otherResults = allFindings.filter((item) => (
+    item.source_type === 'measured'
+    && item.status !== 'no_value'
+    && !shownIds.has(item.id)
+  ));
 
   const suggestions = Array.isArray(view?.suggested_questions?.[areaId])
     ? view.suggested_questions[areaId]
@@ -271,6 +287,7 @@ export const mapHealthExplanationCategoryDetail = (view, areaId) => {
     userPrompt: category.primary_action?.question || `Tell me more about ${category.name}.`,
     bullets: bullets.length > 0 ? bullets : [category.name],
     markers: findings.map(mapFindingToMarker),
+    otherMarkers: otherResults.map(mapFindingToMarker),
     suggestions: suggestions.length > 0 ? suggestions : CURA_HEALTH_BODY_DEMO.suggestions,
   };
 };

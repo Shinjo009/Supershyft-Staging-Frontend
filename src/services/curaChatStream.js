@@ -272,6 +272,7 @@ const parseSseBlock = (block) => {
 export const streamCuraChat = async ({
   message,
   conversationId = '',
+  contextRef = null,
   signal,
   onUpdate,
 } = {}) => {
@@ -288,6 +289,9 @@ export const streamCuraChat = async ({
   const body = { message: text };
   if (conversationId) {
     body.conversation_id = conversationId;
+  }
+  if (contextRef) {
+    body.context_ref = contextRef;
   }
 
   const response = await fetch(`${CURA_API_BASE_URL}/api/chat/stream`, {

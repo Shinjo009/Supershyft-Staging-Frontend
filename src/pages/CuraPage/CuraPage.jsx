@@ -43,6 +43,7 @@ import {
 } from './mapHealthExplanationView';
 import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
+import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
 
 const AREA_MARKER_ARROW = {
@@ -232,6 +233,41 @@ const HealthAreaChip = ({ area, onSelect }) => {
   );
 };
 
+const AreaReportToggle = ({ count, hasMarkers, expanded, onToggle }) => {
+  const content = (
+    <>
+      <span className="cura-page__area-detail-report-icon" aria-hidden="true">
+        <img src={bloodDropsSrc} alt="" width={21.5} height={21.5} />
+      </span>
+      <span className="cura-page__area-detail-report-copy">
+        <span className="cura-page__area-detail-report-title">From your blood report</span>
+        {count > 0 ? (
+          <span className="cura-page__area-detail-report-hint">
+            {expanded
+              ? 'Tap to show fewer results'
+              : `Tap to see ${count} ${hasMarkers ? 'more ' : ''}${count === 1 ? 'result' : 'results'}`}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+
+  if (count === 0) {
+    return <div className="cura-page__area-detail-report">{content}</div>;
+  }
+
+  return (
+    <button
+      type="button"
+      className="cura-page__area-detail-report cura-page__area-detail-report--toggle"
+      onClick={onToggle}
+      aria-expanded={expanded}
+    >
+      {content}
+    </button>
+  );
+};
+
 const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
   const detail = marker.detail;
   const arrowSrc = AREA_MARKER_ARROW[marker.tone];
@@ -345,19 +381,21 @@ const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
             </p>
           </div>
 
-          <div className="cura-page__marker-limit">
-            <div className="cura-page__marker-limit-head">
-              <span className="cura-page__marker-limit-icon" aria-hidden="true">
-                <img src={markerWarningSrc} alt="" width={16} height={16} />
-              </span>
-              <h4>Limit or avoid</h4>
+          {detail.limitAvoid.length > 0 ? (
+            <div className="cura-page__marker-limit">
+              <div className="cura-page__marker-limit-head">
+                <span className="cura-page__marker-limit-icon" aria-hidden="true">
+                  <img src={markerWarningSrc} alt="" width={16} height={16} />
+                </span>
+                <h4>Limit or avoid</h4>
+              </div>
+              <ul className="cura-page__marker-limit-list">
+                {detail.limitAvoid.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
             </div>
-            <ul className="cura-page__marker-limit-list">
-              {detail.limitAvoid.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
+          ) : null}
         </button>
       ) : null}
     </div>
@@ -399,6 +437,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const [activeHealthAreaId, setActiveHealthAreaId] = useState(null);
   const [activeMarkerId, setActiveMarkerId] = useState(null);
   const [healthDepthMessages, setHealthDepthMessages] = useState([]);
+  const [expandedReports, setExpandedReports] = useState({});
   const [bloodSummary, setBloodSummary] = useState(CURA_BLOOD_REPORT_DEMO_SUMMARY);
   const [bloodSummaryStatus, setBloodSummaryStatus] = useState('idle');
   const [freeChatMessages, setFreeChatMessages] = useState([]);
@@ -406,11 +445,13 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const [healthExplanationStatus, setHealthExplanationStatus] = useState('idle');
   const [disclaimerOpen, setDisclaimerOpen] = useState(() => !hasSeenCuraDisclaimer());
   const [isChatStreaming, setIsChatStreaming] = useState(false);
+  const [disclaimerExpanded, setDisclaimerExpanded] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | recording | transcribing
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
   const conversationIdRef = useRef('');
+  const threadOrderRef = useRef(0);
   const chatStreamAbortRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -465,6 +506,11 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     || getCuraHealthAreaDetail(areaId)
   ), [healthExplanationView]);
   const lastHealthDepth = healthDepthMessages.at(-1) ?? null;
+  const healthThread = useMemo(
+    () => mergeHealthThread(healthDepthMessages, freeChatMessages),
+    [healthDepthMessages, freeChatMessages],
+  );
+  const lastThreadItem = healthThread.at(-1) ?? null;
   const bioAiSummary = useMemo(() => getCuraBioAiDemoSummary(genderKey), [genderKey]);
   const bodySrc = genderKey === 'male' ? bodyMaleSrc : bodyFemaleSrc;
   const bodyWidth = genderKey === 'male' ? 137 : 111;
@@ -558,7 +604,12 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     fileInputRef.current?.click();
   };
 
-  const sendFreeChatMessage = (rawText) => {
+  const nextThreadOrder = () => {
+    threadOrderRef.current += 1;
+    return threadOrderRef.current;
+  };
+
+  const sendFreeChatMessage = (rawText, { useHealthArea = true } = {}) => {
     const text = String(rawText || '').trim();
     if (!text || disclaimerOpen || isChatStreaming) {
       return;
@@ -573,11 +624,18 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
 
     const userId = `user-${Date.now()}`;
     const botId = `bot-${Date.now() + 1}`;
+    const userOrder = nextThreadOrder();
+    const botOrder = nextThreadOrder();
+    // Only name an area that came from the user's own report, never from demo content.
+    const contextRef = isHealthBodyChat && useHealthArea && healthExplanationView
+      ? buildHealthAreaContextRef(lastHealthDepth?.areaId)
+      : null;
     setFreeChatMessages((prev) => [
       ...prev,
-      { id: userId, role: 'user', text },
+      { id: userId, order: userOrder, role: 'user', text },
       {
         id: botId,
+        order: botOrder,
         role: 'assistant',
         reply: {
           type: 'text',
@@ -618,6 +676,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
         const result = await streamCuraChat({
           message: text,
           conversationId: existingConversationId,
+          contextRef,
           signal: abortController.signal,
           onUpdate: ({ conversationId, text: streamedText, suggestions, done }) => {
             if (conversationId) {
@@ -665,7 +724,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       setActiveMarkerId(null);
       return;
     }
-    if (isHealthBodyChat && healthDepthMessages.length > 0) {
+    if (isHealthBodyChat && lastThreadItem?.kind === 'depth') {
       setHealthDepthMessages((prev) => {
         const next = prev.slice(0, -1);
         const last = next[next.length - 1] || null;
@@ -877,16 +936,22 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     if (disclaimerOpen) {
       return;
     }
+    const order = nextThreadOrder();
     setActiveHealthAreaId(areaId);
     setActiveMarkerId(null);
     setHealthDepthMessages((prev) => [
       ...prev,
       {
         id: `health-area-${areaId}-${Date.now()}`,
+        order,
         type: 'area',
         areaId,
       },
     ]);
+  };
+
+  const handleReportToggle = (entryId) => {
+    setExpandedReports((prev) => ({ ...prev, [entryId]: !prev[entryId] }));
   };
 
   const handleMarkerToggle = (markerId) => {
@@ -900,11 +965,13 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     if (disclaimerOpen || !activeHealthAreaId) {
       return;
     }
+    const order = nextThreadOrder();
     setActiveMarkerId(markerId);
     setHealthDepthMessages((prev) => [
       ...prev,
       {
         id: `marker-explain-${markerId}-${Date.now()}`,
+        order,
         type: 'explain',
         areaId: activeHealthAreaId,
         markerId,
@@ -915,6 +982,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const dismissDisclaimer = () => {
     markCuraDisclaimerSeen();
     setDisclaimerOpen(false);
+    setDisclaimerExpanded(false);
   };
 
   const summary = bloodSummary?.hasData ? bloodSummary : CURA_BLOOD_REPORT_DEMO_SUMMARY;
@@ -1176,7 +1244,12 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                 </div>
 
                 <div className="cura-page__age-meta">
-                  <button type="button" className="cura-page__age-link">
+                  <button
+                    type="button"
+                    className="cura-page__age-link"
+                    onClick={() => sendFreeChatMessage('What’s behind my Bio Age?', { useHealthArea: false })}
+                    disabled={disclaimerOpen || isChatStreaming}
+                  >
                     <img src={healthDotSrc} alt="" width={5} height={5} aria-hidden="true" />
                     <span>What’s behind my Bio Age?</span>
                   </button>
@@ -1242,7 +1315,24 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               </div>
             ) : null}
 
-            {healthDepthMessages.map((entry) => {
+            {healthThread.map(({ kind, entry }) => {
+              const isLastInThread = lastThreadItem?.entry.id === entry.id;
+
+              if (kind === 'chat') {
+                return entry.role === 'user' ? (
+                  <div key={entry.id} className="cura-page__msg cura-page__msg--user">
+                    <p>{entry.text}</p>
+                  </div>
+                ) : (
+                  <CuraBotReply
+                    key={entry.id}
+                    reply={entry.reply}
+                    onSuggestion={sendFreeChatMessage}
+                    showSuggestions={isLastInThread}
+                  />
+                );
+              }
+
               const areaDetail = resolveHealthAreaDetail(entry.areaId);
               if (!areaDetail) {
                 return null;
@@ -1269,18 +1359,18 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                           ))}
                         </ul>
 
-                        <div className="cura-page__area-detail-report">
-                          <span className="cura-page__area-detail-report-icon" aria-hidden="true">
-                            <img src={bloodDropsSrc} alt="" width={21.5} height={21.5} />
-                          </span>
-                          <div className="cura-page__area-detail-report-copy">
-                            <p className="cura-page__area-detail-report-title">From your blood report</p>
-                            <p className="cura-page__area-detail-report-hint">Tap to expand</p>
-                          </div>
-                        </div>
+                        <AreaReportToggle
+                          count={areaDetail.otherMarkers?.length || 0}
+                          hasMarkers={areaDetail.markers.length > 0}
+                          expanded={Boolean(expandedReports[entry.id])}
+                          onToggle={() => handleReportToggle(entry.id)}
+                        />
 
                         <div className="cura-page__area-detail-markers">
-                          {areaDetail.markers.map((marker) => (
+                          {[
+                            ...areaDetail.markers,
+                            ...(expandedReports[entry.id] ? (areaDetail.otherMarkers || []) : []),
+                          ].map((marker) => (
                             <AreaMarkerCard
                               key={`${entry.id}-${marker.id}`}
                               marker={marker}
@@ -1293,7 +1383,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                       </div>
                     </div>
 
-                    {isLatestDepth && freeChatMessages.length === 0 ? (
+                    {isLastInThread ? (
                       <div className="cura-page__suggestions cura-page__suggestions--health">
                         {areaDetail.suggestions.map((suggestion) => (
                           <button
@@ -1379,32 +1469,6 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
 
               return null;
             })}
-
-            {(() => {
-              const lastAssistantId = [...freeChatMessages]
-                .reverse()
-                .find((item) => item.role === 'assistant')
-                ?.id;
-
-              return freeChatMessages.map((message) => {
-                if (message.role === 'user') {
-                  return (
-                    <div key={message.id} className="cura-page__msg cura-page__msg--user">
-                      <p>{message.text}</p>
-                    </div>
-                  );
-                }
-
-                return (
-                  <CuraBotReply
-                    key={message.id}
-                    reply={message.reply}
-                    onSuggestion={sendFreeChatMessage}
-                    showSuggestions={message.id === lastAssistantId}
-                  />
-                );
-              });
-            })()}
           </div>
         </div>
       ) : null}
@@ -1613,12 +1677,25 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               <p className="cura-page__disclaimer-copy">
                 CURA is an AI-powered health information chatbot. It is not a doctor or medical professional.
               </p>
+              {disclaimerExpanded ? (
+                <div id="cura-disclaimer-more" className="cura-page__disclaimer-more">
+                  <p>
+                    Information from CURA is for general wellness. It does not replace professional medical
+                    consultation, diagnosis or treatment.
+                  </p>
+                  <p>
+                    Please speak to a qualified healthcare professional before making decisions about your health,
+                    medicines or treatment.
+                  </p>
+                  <p>In an emergency, call 112 or go to the nearest hospital.</p>
+                </div>
+              ) : null}
               <button
                 type="button"
                 className="cura-page__disclaimer-cta"
-                onClick={dismissDisclaimer}
+                onClick={disclaimerExpanded ? dismissDisclaimer : () => setDisclaimerExpanded(true)}
               >
-                Read More
+                {disclaimerExpanded ? 'I understand' : 'Read More'}
               </button>
             </div>
           </div>

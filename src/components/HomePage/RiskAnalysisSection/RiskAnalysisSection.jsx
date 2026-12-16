@@ -12,6 +12,7 @@ import ObesityIcon from '../../../images/Obesity-RA.svg';
 import { formatOrdinal } from '../../../utils/formatOrdinal';
 import { orderHomeBloodMarkersByHierarchy } from '../../../utils/homeBloodMarkerOrder';
 import { classifyReportGroupName, isCancerMarkerTest } from '../../../utils/reportScreenMarkers';
+import { hasReferenceRange } from '../../../utils/bloodMarkerRange';
 import ThyroidHealthIcon from '../../../images/Thyroid-RA.svg';
 import NAFLDIcon from '../../../images/NAFLD-RA.svg';
 import Type2Icon from '../../../images/Type2-RA.svg';
@@ -261,7 +262,7 @@ const buildBloodMarkersFromGroups = (groups) => {
       const value = Number(resolvedNumeric);
       const lower = Number(n.lower_range);
       const upper = Number(n.higher_range);
-      const hasClassifiableData = Number.isFinite(value) && Number.isFinite(lower) && Number.isFinite(upper);
+      const hasClassifiableData = Number.isFinite(value) && hasReferenceRange(n.lower_range, n.higher_range);
 
       // Homepage list should only show actual report parameters with usable ranges.
       if (!hasClassifiableData) {
