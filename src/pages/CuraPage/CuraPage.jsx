@@ -14,8 +14,6 @@ import ageRingBioSrc from '../../images/cura/age-ring-bio.png';
 import healthDotSrc from '../../images/cura/dot-cyan.svg';
 import areaBulletSrc from '../../images/cura/area-bullet.svg';
 import bloodDropsSrc from '../../images/cura/blood-drops.svg';
-import arrowDownYellowSrc from '../../images/cura/arrow-down-yellow.svg';
-import arrowDownRedSrc from '../../images/cura/arrow-down-red.svg';
 import markerDividerSrc from '../../images/cura/marker-divider.svg';
 import markerWarningSrc from '../../images/cura/marker-warning.svg';
 import clipboardListSrc from '../../images/cura/clipboard-list.svg';
@@ -42,13 +40,9 @@ import {
 } from './mapHealthExplanationView';
 import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
+import { RISK_BANDS } from './curaRiskBands';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
-
-const AREA_MARKER_ARROW = {
-  caution: arrowDownYellowSrc,
-  critical: arrowDownRedSrc,
-};
 
 const CURA_DISCLAIMER_STORAGE_KEY = 'ss_cura_disclaimer_seen';
 
@@ -267,46 +261,77 @@ const AreaReportToggle = ({ count, hasMarkers, expanded, onToggle }) => {
   );
 };
 
+const RiskScale = ({ score, band }) => (
+  <div
+    className="cura-page__risk-scale"
+    role="img"
+    aria-label={`Score ${score} out of 100, in the ${band.label} band, ${band.min} to ${band.max}`}
+  >
+    <div className="cura-page__risk-scale-track">
+      {RISK_BANDS.map((item) => (
+        <span
+          key={item.key}
+          className={[
+            'cura-page__risk-scale-band',
+            `cura-page__risk-scale-band--${item.key}`,
+            item.key === band.key ? 'is-current' : '',
+          ].filter(Boolean).join(' ')}
+        />
+      ))}
+      <i className="cura-page__risk-scale-pin" style={{ left: `${Math.max(1, Math.min(99, Number(score)))}%` }} />
+    </div>
+    <div className="cura-page__risk-scale-labels">
+      {RISK_BANDS.map((item) => (
+        <span key={item.key} className={item.key === band.key ? 'is-current' : ''}>{item.label}</span>
+      ))}
+    </div>
+  </div>
+);
+
+const MarkerChevron = () => (
+  <svg className="cura-page__area-marker-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 const AreaMarkerCard = ({ marker, expanded, onToggle, onOpenExplain }) => {
   const detail = marker.detail;
-  const arrowSrc = AREA_MARKER_ARROW[marker.tone];
-
-  const handleActivate = () => {
-    if (expanded) {
-      onOpenExplain?.(marker.id);
-      return;
-    }
-    onToggle?.(marker.id);
-  };
 
   return (
     <div
       className={[
         'cura-page__area-marker',
         `cura-page__area-marker--${marker.tone}`,
+        marker.riskBand ? `cura-page__area-marker--band-${marker.riskBand.key}` : '',
         expanded ? 'cura-page__area-marker--expanded' : '',
       ].filter(Boolean).join(' ')}
     >
       <button
         type="button"
         className="cura-page__area-marker-head"
-        onClick={handleActivate}
+        onClick={() => onToggle?.(marker.id)}
         aria-expanded={expanded}
       >
         <div className="cura-page__area-marker-copy">
           <p className="cura-page__area-marker-name">{marker.name}</p>
           <p className="cura-page__area-marker-status">{marker.status}</p>
+          <p className="cura-page__area-marker-source">
+            <span className={`cura-page__source-tag cura-page__source-tag--${marker.isPredicted ? 'predicted' : 'measured'}`}>
+              {marker.isPredicted ? 'Predicted' : 'Measured'}
+            </span>
+            {marker.date}
+          </p>
         </div>
         <div className="cura-page__area-marker-value">
           <span className="cura-page__area-marker-score">
-            {arrowSrc ? (
-              <img src={arrowSrc} alt="" width={16} height={16} aria-hidden="true" />
-            ) : null}
             <strong>{marker.value}</strong>
           </span>
           <span className="cura-page__area-marker-unit">{marker.unit}</span>
         </div>
+        <MarkerChevron />
       </button>
+
+      {marker.riskBand ? <RiskScale score={marker.score} band={marker.riskBand} /> : null}
 
       {expanded && detail ? (
         <button
@@ -1361,6 +1386,21 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
 
               if (entry.type === 'area') {
                 const isLatestDepth = lastHealthDepth?.id === entry.id;
+                // Predictions are not lab results, so they sit apart from the blood report.
+                const predictedMarkers = areaDetail.markers.filter((marker) => marker.isPredicted);
+                const measuredMarkers = areaDetail.markers.filter((marker) => !marker.isPredicted);
+                const visibleMeasured = expandedReports[entry.id]
+                  ? [...measuredMarkers, ...(areaDetail.otherMarkers || [])]
+                  : measuredMarkers;
+                const renderMarker = (marker) => (
+                  <AreaMarkerCard
+                    key={`${entry.id}-${marker.id}`}
+                    marker={marker}
+                    expanded={isLatestDepth && activeMarkerId === marker.id}
+                    onToggle={isLatestDepth ? handleMarkerToggle : undefined}
+                    onOpenExplain={isLatestDepth ? handleMarkerExplainOpen : undefined}
+                  />
+                );
                 return (
                   <React.Fragment key={entry.id}>
                     <div className="cura-page__msg cura-page__msg--user">
@@ -1380,27 +1420,24 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                           ))}
                         </ul>
 
+                        {predictedMarkers.length > 0 ? (
+                          <div className="cura-page__area-detail-markers">
+                            {predictedMarkers.map(renderMarker)}
+                          </div>
+                        ) : null}
+
                         <AreaReportToggle
                           count={areaDetail.otherMarkers?.length || 0}
-                          hasMarkers={areaDetail.markers.length > 0}
+                          hasMarkers={measuredMarkers.length > 0}
                           expanded={Boolean(expandedReports[entry.id])}
                           onToggle={() => handleReportToggle(entry.id)}
                         />
 
-                        <div className="cura-page__area-detail-markers">
-                          {[
-                            ...areaDetail.markers,
-                            ...(expandedReports[entry.id] ? (areaDetail.otherMarkers || []) : []),
-                          ].map((marker) => (
-                            <AreaMarkerCard
-                              key={`${entry.id}-${marker.id}`}
-                              marker={marker}
-                              expanded={isLatestDepth && activeMarkerId === marker.id}
-                              onToggle={isLatestDepth ? handleMarkerToggle : undefined}
-                              onOpenExplain={isLatestDepth ? handleMarkerExplainOpen : undefined}
-                            />
-                          ))}
-                        </div>
+                        {visibleMeasured.length > 0 ? (
+                          <div className="cura-page__area-detail-markers">
+                            {visibleMeasured.map(renderMarker)}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
 

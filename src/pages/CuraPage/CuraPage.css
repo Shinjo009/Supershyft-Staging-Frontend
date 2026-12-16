@@ -1571,8 +1571,8 @@
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  line-height: 16px;
-  white-space: nowrap;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 .cura-page__area-marker-status {
@@ -1629,6 +1629,143 @@
 .cura-page__area-marker--optimal .cura-page__area-marker-name,
 .cura-page__area-marker--optimal .cura-page__area-marker-score {
   color: #0aff99;
+}
+
+/* Predicted risks use the Disease Detail colours for their band. */
+.cura-page__area-marker--band-healthy .cura-page__area-marker-name,
+.cura-page__area-marker--band-healthy .cura-page__area-marker-score {
+  color: #90df9e;
+}
+
+.cura-page__risk-scale-band--healthy {
+  background: #90df9e;
+}
+
+.cura-page__area-marker--band-increased .cura-page__area-marker-name,
+.cura-page__area-marker--band-increased .cura-page__area-marker-score {
+  color: #dac15a;
+}
+
+.cura-page__risk-scale-band--increased {
+  background: #dac15a;
+}
+
+.cura-page__area-marker--band-high .cura-page__area-marker-name,
+.cura-page__area-marker--band-high .cura-page__area-marker-score {
+  color: #ee8b48;
+}
+
+.cura-page__risk-scale-band--high {
+  background: #ee8b48;
+}
+
+.cura-page__area-marker--band-very-high .cura-page__area-marker-name,
+.cura-page__area-marker--band-very-high .cura-page__area-marker-score {
+  color: #e95d5c;
+}
+
+.cura-page__risk-scale-band--very-high {
+  background: #e95d5c;
+}
+
+.cura-page__area-marker-chevron {
+  flex-shrink: 0;
+  color: #9a9a9a;
+  transition: transform 0.2s ease;
+}
+
+.cura-page__area-marker--expanded .cura-page__area-marker-chevron {
+  transform: rotate(180deg);
+}
+
+.cura-page__area-marker-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: #9a9a9a;
+}
+
+.cura-page__source-tag {
+  padding: 1px 7px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.cura-page__source-tag--measured {
+  border-color: rgba(125, 200, 255, 0.4);
+  color: #9fd4ff;
+}
+
+/* Dashed outline, so the two tags differ by more than colour. */
+.cura-page__source-tag--predicted {
+  border-style: dashed;
+  border-color: rgba(196, 170, 255, 0.6);
+  color: #cdb8ff;
+}
+
+.cura-page__risk-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.cura-page__risk-scale-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 4px 0;
+}
+
+.cura-page__risk-scale-band {
+  height: 6px;
+  border-radius: 9999px;
+  opacity: 0.28;
+}
+
+.cura-page__risk-scale-band.is-current {
+  opacity: 1;
+}
+
+.cura-page__risk-scale-pin {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 3px solid #14102b;
+  background: #fff;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.cura-page__risk-scale-labels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: #9a9a9a;
+}
+
+.cura-page__risk-scale-labels .is-current {
+  font-weight: 600;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cura-page__area-marker-chevron {
+    transition: none;
+  }
 }
 
 /* Figma 9745:28054 — expanded marker detail */

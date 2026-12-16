@@ -1,3 +1,4 @@
+import { getRiskBand } from './curaRiskBands';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import { mapHealthExplanationCategoryDetail, mapHealthExplanationToBodyView } from './mapHealthExplanationView';
 
@@ -92,5 +93,31 @@ describe('mapHealthExplanationToBodyView', () => {
       suggestions: [],
     });
     expect(mapHealthExplanationCategoryDetail(view, 'thyroid_health')).toBeNull();
+  });
+});
+
+describe('Bio-AI score scale', () => {
+  it.each([[0, 'healthy'], [25, 'healthy'], [26, 'increased'], [30, 'increased'], [67, 'high'], [87, 'very-high'], [100, 'very-high']])(
+    'puts %p in the %s band',
+    (score, key) => expect(getRiskBand(score).key).toBe(key),
+  );
+
+  it('draws no scale when the score is missing or does not match the report label', () => {
+    expect(getRiskBand(null)).toBeNull();
+    expect(getRiskBand(140)).toBeNull();
+    expect(getRiskBand(30, 'Very high')).toBeNull();
+    expect(getRiskBand(30, 'Increased Risk').key).toBe('increased');
+  });
+
+  it('marks predictions and lab results apart', () => {
+    const risk = {
+      id: 'risk:heart', name: 'Heart Health', source_type: 'predicted_risk', status: 'risk_raised',
+      status_label: 'Increased · predicted risk', classification: 'Increased', score: 30, important: true, measured_on: '2026-07-09',
+    };
+    const { markers } = mapHealthExplanationCategoryDetail({
+      categories: { heart: { id: 'heart', name: 'Heart', findings: [risk, finding('1', 'LDL', 'above_range', { measured_on: '2026-12-10' })] } },
+    }, 'heart');
+    expect(markers[0]).toMatchObject({ isPredicted: true, status: 'Increased risk', unit: 'out of 100', date: '09 Jul 2026' });
+    expect(markers[1]).toMatchObject({ isPredicted: false, riskBand: null, date: '10 Dec 2026' });
   });
 });

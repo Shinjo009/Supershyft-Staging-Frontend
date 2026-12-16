@@ -1,3 +1,5 @@
+import { getRiskBand } from './curaRiskBands';
+
 export const HEALTH_BODY_PROMPT = 'Help me understand my health better.';
 
 const LEFT_CATEGORY_IDS = [
@@ -195,12 +197,20 @@ const mapFindingToMarker = (finding) => {
   const actions = isFlagged && Array.isArray(education?.actions) ? education.actions.filter(Boolean) : [];
   const questions = Array.isArray(education?.questions) ? education.questions.filter(Boolean) : [];
 
+  const isPredicted = finding.source_type === 'predicted_risk';
+  const statusText = finding.status_label || finding.status || '—';
+
   return {
     id: finding.id,
     name: finding.name || 'Marker',
-    status: finding.status_label || finding.status || '—',
+    // The Predicted tag already says this, so the status only needs the level.
+    status: isPredicted ? statusText.replace(/\s*·?\s*predicted risk$/i, ' risk') : statusText,
+    isPredicted,
+    date: formatDisplayDate(finding.measured_on),
+    score: isPredicted ? finding.score ?? null : null,
+    riskBand: isPredicted ? getRiskBand(finding.score, finding.classification) : null,
     value: formatMarkerValue(finding.value ?? finding.score),
-    unit: finding.unit || (finding.score != null ? 'score' : ''),
+    unit: finding.unit || (finding.score != null ? 'out of 100' : ''),
     tone: markerTone(finding),
     detail: {
       whatIsTitle: education?.name ? `What is ${education.name}?` : `What is ${finding.name}?`,
