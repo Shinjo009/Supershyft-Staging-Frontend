@@ -1,3 +1,4 @@
+import { NUTRITION_PROMPT, normalizeCuraNutritionReply } from './curaNutritionSummary';
 import { getRiskBand } from './curaRiskBands';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import { mapHealthExplanationCategoryDetail, mapHealthExplanationToBodyView } from './mapHealthExplanationView';
@@ -196,5 +197,20 @@ describe('written content from the CURA response', () => {
     expect(toneFor({ previous_value: 142, reference_low: 0, reference_high: 100 })).toBe('outside');
     expect(toneFor({ previous_value: 90, reference_low: 0, reference_high: 100 })).toBe('ok');
     expect(toneFor({ previous_value: 90 })).toBe('unknown');
+  });
+});
+
+describe('Better Nutrition', () => {
+  it('asks CURA about the member, not a fixed sample question', () => {
+    expect(NUTRITION_PROMPT).toBe('What should I eat based on my health results?');
+  });
+
+  it('never fills an empty reply with sample text or suggestions', () => {
+    [{}, { type: 'steps' }, { type: 'text', text: '' }].forEach((payload) => {
+      const reply = normalizeCuraNutritionReply(payload);
+      expect(reply.suggestions).toEqual([]);
+      expect(reply.steps).toEqual([]);
+      expect(reply.paragraphs.flat().map((part) => part.text).join('')).toBe('');
+    });
   });
 });

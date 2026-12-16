@@ -1,16 +1,10 @@
-import {
-  CURA_FREE_CHAT_SIMPLE_DEMO,
-  CURA_FREE_CHAT_STEPS_DEMO,
-  buildCuraFreeChatReply,
-} from './curaFreeChatDemo';
 import { parseCuraReplyMarkdown, parseInlineMarkdown } from './curaReplyMarkdown';
 
-const DEFAULT_SUGGESTIONS = [
-  'How is my recovery?',
-  'What needs attention?',
-  'Which conditions have worsened over time?',
-  'What is improving?',
-];
+/**
+ * What the Better Nutrition card asks CURA. The wording matters: CURA reads this as a food question
+ * about the member's own results, so check the answer again before changing it.
+ */
+export const NUTRITION_PROMPT = 'What should I eat based on my health results?';
 
 const toRichParts = (value) => {
   if (Array.isArray(value)) {
@@ -64,7 +58,7 @@ const toSteps = (steps) => (
 export const normalizeCuraNutritionReply = (payload = {}) => {
   const suggestions = Array.isArray(payload.suggestions)
     ? payload.suggestions
-    : DEFAULT_SUGGESTIONS;
+    : [];
   const streaming = Boolean(payload.streaming);
 
   const explicitSteps = toSteps(payload.steps || payload.points || payload.bullets);
@@ -130,70 +124,16 @@ export const normalizeCuraNutritionReply = (payload = {}) => {
     };
   }
 
-  if (payload.type === 'steps') {
-    return {
-      ...CURA_FREE_CHAT_STEPS_DEMO,
-      suggestions,
-      streaming,
-    };
-  }
-
+  // Nothing to show yet. Never fill the gap with sample text.
   return {
-    ...CURA_FREE_CHAT_SIMPLE_DEMO,
+    type: 'text',
+    paragraphs: [],
+    intro: [],
+    steps: [],
+    nextStepsTitle: '',
+    nextSteps: [],
+    closing: [],
     suggestions,
     streaming,
   };
-};
-
-/** Figma 9509:18877 — Better Nutrition with intro + numbered points */
-export const CURA_NUTRITION_STEPS_DEMO = {
-  userPrompt: 'What is insulin resistance?',
-  reply: normalizeCuraNutritionReply({
-    type: 'steps',
-    intro: CURA_FREE_CHAT_STEPS_DEMO.intro,
-    steps: CURA_FREE_CHAT_STEPS_DEMO.steps,
-    suggestions: DEFAULT_SUGGESTIONS,
-  }),
-};
-
-/** Figma 9509:18977 — Better Nutrition text-only reply */
-export const CURA_NUTRITION_TEXT_DEMO = {
-  userPrompt: 'How can I improve my overall health?',
-  reply: normalizeCuraNutritionReply({
-    type: 'text',
-    paragraphs: CURA_FREE_CHAT_SIMPLE_DEMO.paragraphs,
-    suggestions: DEFAULT_SUGGESTIONS,
-  }),
-};
-
-/** Landing exchange when opening Better Nutrition from home */
-export const CURA_NUTRITION_CHAT_DEMO = CURA_NUTRITION_STEPS_DEMO;
-
-export const buildCuraNutritionReply = (userText, exchangeIndex = 0) => (
-  normalizeCuraNutritionReply(buildCuraFreeChatReply(userText, exchangeIndex))
-);
-
-export const buildCuraNutritionSeedMessages = () => {
-  const stamp = Date.now();
-  return [
-    {
-      id: `nutrition-user-${stamp}`,
-      role: 'user',
-      text: CURA_NUTRITION_CHAT_DEMO.userPrompt,
-    },
-    {
-      id: `nutrition-bot-${stamp + 1}`,
-      role: 'assistant',
-      reply: CURA_NUTRITION_CHAT_DEMO.reply,
-    },
-  ];
-};
-
-/** Kept for any older imports that still expect the blueprint object */
-export const CURA_NUTRITION_DEMO = {
-  title: 'Your Nutrition Blueprint',
-  subtitle:
-    "Based on your health profile and latest blood report, here's the ideal balance of food groups to support your energy, metabolism and long-term health.",
-  recommended: [],
-  limitAvoid: [],
 };

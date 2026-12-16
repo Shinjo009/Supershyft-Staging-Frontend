@@ -29,7 +29,7 @@ import {
   normalizeCuraGender,
 } from './curaBioAiSummary';
 import {
-  buildCuraNutritionSeedMessages,
+  NUTRITION_PROMPT,
   normalizeCuraNutritionReply,
 } from './curaNutritionSummary';
 import {
@@ -79,7 +79,7 @@ const TOPICS = [
 const USER_PROMPT_BY_TOPIC = {
   'blood-report': 'Help me understand my latest blood report.',
   'bio-ai': 'Help me understand my latest bio-ai report.',
-  nutrition: 'What is insulin resistance?',
+  nutrition: NUTRITION_PROMPT,
   'health-body': HEALTH_BODY_PROMPT,
 };
 
@@ -93,7 +93,7 @@ const RichText = ({ parts }) => (
   </>
 );
 
-const CuraBotReply = ({ reply, onSuggestion, showSuggestions = true }) => {
+const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) => {
   const normalized = normalizeCuraNutritionReply(reply || {});
   const suggestions = showSuggestions
     && !normalized.streaming
@@ -181,6 +181,12 @@ const CuraBotReply = ({ reply, onSuggestion, showSuggestions = true }) => {
           )}
         </div>
       </div>
+
+      {onRetry ? (
+        <button type="button" className="cura-page__health-retry" onClick={onRetry}>
+          Try again
+        </button>
+      ) : null}
 
       {suggestions.length > 0 ? (
         <div className="cura-page__suggestions">
@@ -647,13 +653,16 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     return threadOrderRef.current;
   };
 
-  const sendFreeChatMessage = (rawText, { useHealthArea = true } = {}) => {
+  const sendFreeChatMessage = (
+    rawText,
+    { useHealthArea = true, topicId = activeTopicId, replaceIds = [] } = {},
+  ) => {
     const text = String(rawText || '').trim();
     if (!text || disclaimerOpen || isChatStreaming) {
       return;
     }
 
-    const stayInTopic = activeTopicId === 'nutrition' || activeTopicId === 'health-body';
+    const stayInTopic = topicId === 'nutrition' || topicId === 'health-body';
     setAttachMenuOpen(false);
     if (!stayInTopic) {
       setActiveTopicId('free-chat');
@@ -669,7 +678,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       ? buildHealthAreaContextRef(lastHealthDepth?.areaId)
       : null;
     setFreeChatMessages((prev) => [
-      ...prev,
+      ...prev.filter((item) => !replaceIds.includes(item.id)),
       { id: userId, order: userOrder, role: 'user', text },
       {
         id: botId,
@@ -693,11 +702,14 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
 
     const existingConversationId = conversationIdRef.current;
 
-    const paintBotReply = ({ text: replyText, suggestions, streaming }) => {
+    const paintBotReply = ({
+      text: replyText, suggestions, streaming, failed = false,
+    }) => {
       setFreeChatMessages((prev) => prev.map((item) => (
         item.id === botId
           ? {
             ...item,
+            retry: failed ? { text, useHealthArea, replaceIds: [userId, botId] } : null,
             reply: {
               type: 'text',
               text: replyText || '',
@@ -737,6 +749,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           text: result?.text || 'I could not generate a response right now.',
           suggestions: Array.isArray(result?.suggestions) ? result.suggestions : [],
           streaming: false,
+          failed: !result?.text,
         });
       } catch (error) {
         if (error?.name === 'AbortError') {
@@ -747,12 +760,14 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           text: error?.message || 'Something went wrong while contacting Cura. Please try again.',
           suggestions: [],
           streaming: false,
+          failed: true,
         });
       } finally {
+        // A chat that was left early must not end the loading state of the one that replaced it.
         if (chatStreamAbortRef.current === abortController) {
           chatStreamAbortRef.current = null;
+          setIsChatStreaming(false);
         }
-        setIsChatStreaming(false);
       }
     })();
   };
@@ -965,9 +980,11 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       setActiveMarkerId(null);
       setHealthDepthMessages([]);
       setAttachMenuOpen(false);
-      setFreeChatMessages(
-        topicId === 'nutrition' ? buildCuraNutritionSeedMessages() : [],
-      );
+      setFreeChatMessages([]);
+
+      if (topicId === 'nutrition') {
+        sendFreeChatMessage(NUTRITION_PROMPT, { topicId, useHealthArea: false });
+      }
 
       if (topicId === 'health-body') {
         loadHealthExplanation();
@@ -1390,6 +1407,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                     reply={entry.reply}
                     onSuggestion={sendFreeChatMessage}
                     showSuggestions={isLastInThread}
+                    onRetry={isLastInThread && entry.retry
+                      ? () => sendFreeChatMessage(entry.retry.text, entry.retry)
+                      : undefined}
                   />
                 );
               }
@@ -1593,6 +1613,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                     reply={message.reply}
                     onSuggestion={sendFreeChatMessage}
                     showSuggestions={message.id === lastAssistantId}
+                    onRetry={message.id === lastAssistantId && message.retry
+                      ? () => sendFreeChatMessage(message.retry.text, message.retry)
+                      : undefined}
                   />
                 );
               });
