@@ -35,9 +35,8 @@ import {
   buildCuraNutritionSeedMessages,
   normalizeCuraNutritionReply,
 } from './curaNutritionSummary';
-import { CURA_HEALTH_BODY_DEMO } from './curaHealthBodyDemo';
-import { getCuraHealthAreaDetail } from './curaHealthAreaDetailDemo';
 import {
+  HEALTH_BODY_PROMPT,
   mapHealthExplanationCategoryDetail,
   mapHealthExplanationToBodyView,
 } from './mapHealthExplanationView';
@@ -88,7 +87,7 @@ const USER_PROMPT_BY_TOPIC = {
   'blood-report': 'Help me understand my latest blood report.',
   'bio-ai': 'Help me understand my latest bio-ai report.',
   nutrition: 'What is insulin resistance?',
-  'health-body': CURA_HEALTH_BODY_DEMO.userPrompt,
+  'health-body': HEALTH_BODY_PROMPT,
 };
 
 const RichText = ({ parts }) => (
@@ -503,7 +502,6 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   );
   const resolveHealthAreaDetail = useCallback((areaId) => (
     mapHealthExplanationCategoryDetail(healthExplanationView, areaId)
-    || getCuraHealthAreaDetail(areaId)
   ), [healthExplanationView]);
   const lastHealthDepth = healthDepthMessages.at(-1) ?? null;
   const healthThread = useMemo(
@@ -896,6 +894,22 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     }
   }, []);
 
+  const loadHealthExplanation = async () => {
+    setHealthExplanationView(null);
+    setHealthExplanationStatus('loading');
+    try {
+      const view = await fetchHealthExplanationView();
+      if (!view || typeof view !== 'object') {
+        throw new Error('Health explanation view is empty.');
+      }
+      setHealthExplanationView(view);
+      setHealthExplanationStatus('ready');
+    } catch (error) {
+      console.warn('Failed to load Cura /api/health-explanation/view', error);
+      setHealthExplanationStatus('error');
+    }
+  };
+
   const handleTopicClick = (topicId) => {
     if (disclaimerOpen) {
       return;
@@ -916,24 +930,20 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       );
 
       if (topicId === 'health-body') {
-        setHealthExplanationStatus('loading');
-        (async () => {
-          try {
-            const view = await fetchHealthExplanationView();
-            setHealthExplanationView(view && typeof view === 'object' ? view : null);
-            setHealthExplanationStatus('ready');
-          } catch (error) {
-            console.warn('Failed to load Cura /api/health-explanation/view', error);
-            setHealthExplanationView(null);
-            setHealthExplanationStatus('error');
-          }
-        })();
+        loadHealthExplanation();
       }
     }
   };
 
   const handleHealthAreaSelect = (areaId) => {
     if (disclaimerOpen) {
+      return;
+    }
+    if (lastThreadItem?.kind === 'depth'
+      && lastThreadItem.entry.type === 'area'
+      && lastThreadItem.entry.areaId === areaId) {
+      // Already the latest card, so bring it into view instead of adding a copy.
+      chatScrollRef.current?.scrollTo({ top: chatScrollRef.current.scrollHeight, behavior: 'smooth' });
       return;
     }
     const order = nextThreadOrder();
@@ -1171,134 +1181,145 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               <p>{healthBody.userPrompt}</p>
             </div>
 
-            <div className="cura-page__msg cura-page__msg--assistant">
-              <div className="cura-page__age-card">
-                <div className="cura-page__age-intro">
-                  <h2 className="cura-page__age-title">Your age, beyond birthdays.</h2>
-                  <p className="cura-page__age-sub">
-                    Your real age is based on your birth-date, whereas your
-                    {' '}
-                    <strong>Bio Age</strong>
-                    {' '}
-                    reflects how healthy your body’s energy and processes look in your reports.
+            {healthExplanationStatus !== 'ready' || !healthBody.hasResults ? (
+              <div className="cura-page__msg cura-page__msg--assistant">
+                <div className="cura-page__health-status" role="status">
+                  {healthExplanationStatus === 'error' ? (
+                    <>
+                      <p>We couldn’t load your results. Please check your connection and try again.</p>
+                      <button type="button" className="cura-page__health-retry" onClick={loadHealthExplanation}>
+                        Try again
+                      </button>
+                    </>
+                  ) : null}
+                  {healthExplanationStatus === 'loading' ? <p>Loading your results…</p> : null}
+                  {healthExplanationStatus === 'ready' ? (
+                    <p>Your results aren’t available yet. They will appear here once your report is ready.</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <>
+                {healthBody.hasAges ? (
+                  <div className="cura-page__msg cura-page__msg--assistant">
+                    <div className="cura-page__age-card">
+                      <div className="cura-page__age-intro">
+                        <h2 className="cura-page__age-title">Your age, beyond birthdays.</h2>
+                        <p className="cura-page__age-sub">
+                          Your real age is based on your birth-date, whereas your
+                          {' '}
+                          <strong>Bio Age</strong>
+                          {' '}
+                          reflects how healthy your body’s energy and processes look in your reports.
+                        </p>
+                      </div>
+
+                      <div className="cura-page__age-compare">
+                        <div className="cura-page__age-compare-labels" aria-hidden="true">
+                          <span className="cura-page__age-label cura-page__age-label--actual">Actual Age</span>
+                          <span className="cura-page__age-vs">vs</span>
+                          <span className="cura-page__age-label cura-page__age-label--bio">Bio Age</span>
+                        </div>
+
+                        <div className="cura-page__age-rings">
+                          <div className="cura-page__age-ring cura-page__age-ring--actual">
+                            <img
+                              className="cura-page__age-ring-asset"
+                              src={ageRingActualSrc}
+                              alt=""
+                              width={134}
+                              height={134}
+                              aria-hidden="true"
+                              draggable={false}
+                            />
+                            <div className="cura-page__age-ring-value">
+                              <span>{healthBody.actualAge}</span>
+                              <small>Years</small>
+                            </div>
+                          </div>
+                          <div className="cura-page__age-ring cura-page__age-ring--bio">
+                            <img
+                              className="cura-page__age-ring-asset"
+                              src={ageRingBioSrc}
+                              alt=""
+                              width={134}
+                              height={134}
+                              aria-hidden="true"
+                              draggable={false}
+                            />
+                            <div className="cura-page__age-ring-value">
+                              <span>{healthBody.bioAge}</span>
+                              <small>Years</small>
+                            </div>
+                          </div>
+                        </div>
+
+                        {healthBody.ageComparison ? (
+                          <p className="cura-page__age-summary">{healthBody.ageComparison}</p>
+                        ) : null}
+                      </div>
+
+                      <div className="cura-page__age-meta">
+                        <button
+                          type="button"
+                          className="cura-page__age-link"
+                          onClick={() => sendFreeChatMessage('What’s behind my Bio Age?', { useHealthArea: false })}
+                          disabled={disclaimerOpen || isChatStreaming}
+                        >
+                          <img src={healthDotSrc} alt="" width={5} height={5} aria-hidden="true" />
+                          <span>What’s behind my Bio Age?</span>
+                        </button>
+                        {healthBody.assessmentDate ? (
+                          <p>{`Bio-AI Health Assessment from ${healthBody.assessmentDate}.`}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="cura-page__health-snapshot">
+                  <div className="cura-page__snapshot-head cura-page__snapshot-head--health">
+                    <h3 className="cura-page__snapshot-title">
+                      Your
+                      {' '}
+                      <span>Health Snapshot</span>
+                    </h3>
+                    <span className="cura-page__snapshot-date">
+                      {healthBody.snapshotDate}
+                    </span>
+                  </div>
+                  <p className="cura-page__snapshot-hint">
+                    {healthBody.opening
+                      || 'Tap on any of the cards to explore in depth about your health areas.'}
                   </p>
                 </div>
 
-                <div className="cura-page__age-compare">
-                  <div className="cura-page__age-compare-labels" aria-hidden="true">
-                    <span className="cura-page__age-label cura-page__age-label--actual">Actual Age</span>
-                    <span className="cura-page__age-vs">vs</span>
-                    <span className="cura-page__age-label cura-page__age-label--bio">Bio Age</span>
+                <div className="cura-page__anatomy">
+                  <div className="cura-page__anatomy-glow" aria-hidden="true" />
+                  <div className="cura-page__anatomy-body" aria-hidden="true">
+                    <img src={bodyWireframeSrc} alt="" width={137} height={437} />
                   </div>
-
-                  <div className="cura-page__age-rings">
-                    <div className="cura-page__age-ring cura-page__age-ring--actual">
-                      <img
-                        className="cura-page__age-ring-asset"
-                        src={ageRingActualSrc}
-                        alt=""
-                        width={134}
-                        height={134}
-                        aria-hidden="true"
-                        draggable={false}
+                  <div className="cura-page__anatomy-col cura-page__anatomy-col--left">
+                    {healthBody.leftAreas.map((area) => (
+                      <HealthAreaChip
+                        key={area.id}
+                        area={area}
+                        onSelect={handleHealthAreaSelect}
                       />
-                      {healthExplanationStatus !== 'loading' ? (
-                        <div className="cura-page__age-ring-value">
-                          <span>{healthBody.actualAge}</span>
-                          <small>Years</small>
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="cura-page__age-ring cura-page__age-ring--bio">
-                      <img
-                        className="cura-page__age-ring-asset"
-                        src={ageRingBioSrc}
-                        alt=""
-                        width={134}
-                        height={134}
-                        aria-hidden="true"
-                        draggable={false}
-                      />
-                      {healthExplanationStatus !== 'loading' ? (
-                        <div className="cura-page__age-ring-value">
-                          <span>{healthBody.bioAge}</span>
-                          <small>Years</small>
-                        </div>
-                      ) : null}
-                    </div>
+                    ))}
                   </div>
-
-                  {healthExplanationStatus !== 'loading' ? (
-                    <p className="cura-page__age-summary">
-                      {healthBody.ageComparison || (
-                        <>
-                          Your Bio Age is
-                          {' '}
-                          <strong>{`${healthBody.ageDeltaYears} years`}</strong>
-                          {' '}
-                          lesser than your Actual Age! This means your body is Healthy.
-                        </>
-                      )}
-                    </p>
-                  ) : null}
+                  <div className="cura-page__anatomy-col cura-page__anatomy-col--right">
+                    {healthBody.rightAreas.map((area) => (
+                      <HealthAreaChip
+                        key={area.id}
+                        area={area}
+                        onSelect={handleHealthAreaSelect}
+                      />
+                    ))}
+                  </div>
                 </div>
-
-                <div className="cura-page__age-meta">
-                  <button
-                    type="button"
-                    className="cura-page__age-link"
-                    onClick={() => sendFreeChatMessage('What’s behind my Bio Age?', { useHealthArea: false })}
-                    disabled={disclaimerOpen || isChatStreaming}
-                  >
-                    <img src={healthDotSrc} alt="" width={5} height={5} aria-hidden="true" />
-                    <span>What’s behind my Bio Age?</span>
-                  </button>
-                  <p>{`Bio-AI Health Assessment from ${healthBody.assessmentDate}.`}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="cura-page__health-snapshot">
-              <div className="cura-page__snapshot-head cura-page__snapshot-head--health">
-                <h3 className="cura-page__snapshot-title">
-                  Your
-                  {' '}
-                  <span>Health Snapshot</span>
-                </h3>
-                <span className="cura-page__snapshot-date">
-                  {healthExplanationStatus === 'loading' ? 'Loading…' : healthBody.snapshotDate}
-                </span>
-              </div>
-              <p className="cura-page__snapshot-hint">
-                {healthBody.opening
-                  || 'Tap on any of the cards to explore in depth about your health areas.'}
-              </p>
-            </div>
-
-            <div className="cura-page__anatomy">
-              <div className="cura-page__anatomy-glow" aria-hidden="true" />
-              <div className="cura-page__anatomy-body" aria-hidden="true">
-                <img src={bodyWireframeSrc} alt="" width={137} height={437} />
-              </div>
-              <div className="cura-page__anatomy-col cura-page__anatomy-col--left">
-                {healthBody.leftAreas.map((area) => (
-                  <HealthAreaChip
-                    key={area.id}
-                    area={area}
-                    onSelect={handleHealthAreaSelect}
-                  />
-                ))}
-              </div>
-              <div className="cura-page__anatomy-col cura-page__anatomy-col--right">
-                {healthBody.rightAreas.map((area) => (
-                  <HealthAreaChip
-                    key={area.id}
-                    area={area}
-                    onSelect={handleHealthAreaSelect}
-                  />
-                ))}
-              </div>
-            </div>
+              </>
+            )}
 
             {healthDepthMessages.length === 0 && freeChatMessages.length === 0 ? (
               <div className="cura-page__suggestions cura-page__suggestions--health">

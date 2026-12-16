@@ -1,4 +1,4 @@
-import { CURA_HEALTH_BODY_DEMO } from './curaHealthBodyDemo';
+export const HEALTH_BODY_PROMPT = 'Help me understand my health better.';
 
 const LEFT_CATEGORY_IDS = [
   'heart_circulation',
@@ -288,18 +288,25 @@ export const mapHealthExplanationCategoryDetail = (view, areaId) => {
     bullets: bullets.length > 0 ? bullets : [category.name],
     markers: findings.map(mapFindingToMarker),
     otherMarkers: otherResults.map(mapFindingToMarker),
-    suggestions: suggestions.length > 0 ? suggestions : CURA_HEALTH_BODY_DEMO.suggestions,
+    suggestions,
   };
 };
 
-export const mapHealthExplanationToBodyView = (view) => {
-  if (!view || typeof view !== 'object') {
-    return CURA_HEALTH_BODY_DEMO;
-  }
+const toAge = (value) => {
+  const age = Number(value);
+  return value !== null && value !== undefined && Number.isFinite(age) ? age : null;
+};
 
-  const overviewCategories = Array.isArray(view.overview?.categories)
-    ? view.overview.categories
-    : Object.values(view.categories || {});
+/**
+ * Builds the My Health & Body overview from the user's own report.
+ * Anything the report does not provide stays empty. Sample values must never be used here,
+ * because the user would read them as their own results.
+ */
+export const mapHealthExplanationToBodyView = (view) => {
+  const source = view && typeof view === 'object' ? view : {};
+  const overviewCategories = Array.isArray(source.overview?.categories)
+    ? source.overview.categories
+    : Object.values(source.categories || {});
   const byId = new Map(overviewCategories.map((item) => [item.id, item]));
 
   const leftAreas = LEFT_CATEGORY_IDS
@@ -308,46 +315,37 @@ export const mapHealthExplanationToBodyView = (view) => {
   const rightAreas = RIGHT_CATEGORY_IDS
     .map((id) => mapCategoryChip(byId.get(id)))
     .filter(Boolean);
-
   const remaining = overviewCategories
     .filter((item) => !LEFT_CATEGORY_IDS.includes(item.id) && !RIGHT_CATEGORY_IDS.includes(item.id))
     .map(mapCategoryChip)
     .filter(Boolean);
 
-  const metabolic = view.metabolic_age_insight || {};
-  const actualAge = Number(metabolic.actual_age_years);
-  const bioAge = Number(metabolic.metabolic_age_years ?? view.metabolic_age);
-  const ageDeltaYears = Number.isFinite(Number(metabolic.difference_years))
-    ? Math.abs(Number(metabolic.difference_years))
-    : (Number.isFinite(actualAge) && Number.isFinite(bioAge) ? Math.abs(actualAge - bioAge) : CURA_HEALTH_BODY_DEMO.ageDeltaYears);
+  const metabolic = source.metabolic_age_insight || {};
+  const actualAge = toAge(metabolic.actual_age_years);
+  const bioAge = toAge(metabolic.metabolic_age_years ?? source.metabolic_age);
 
   const suggestionPool = [
-    view.overview?.overall_question,
-    ...(Array.isArray(view.overview?.priorities)
-      ? view.overview.priorities.map((item) => item.title)
+    source.overview?.overall_question,
+    ...(Array.isArray(source.overview?.priorities)
+      ? source.overview.priorities.map((item) => item.title)
       : []),
-    ...Object.values(view.suggested_questions || {}).flat(),
+    ...Object.values(source.suggested_questions || {}).flat(),
   ]
     .map((item) => String(item || '').trim())
     .filter(Boolean);
 
-  const uniqueSuggestions = [...new Set(suggestionPool)].slice(0, 4);
-
   return {
-    userPrompt: view.overview?.overall_question || CURA_HEALTH_BODY_DEMO.userPrompt,
-    actualAge: Number.isFinite(actualAge) ? actualAge : CURA_HEALTH_BODY_DEMO.actualAge,
-    bioAge: Number.isFinite(bioAge) ? bioAge : CURA_HEALTH_BODY_DEMO.bioAge,
-    ageDeltaYears,
+    userPrompt: source.overview?.overall_question || HEALTH_BODY_PROMPT,
+    hasResults: overviewCategories.length > 0,
+    hasAges: actualAge !== null && bioAge !== null,
+    actualAge,
+    bioAge,
     ageComparison: metabolic.comparison || '',
-    assessmentDate: formatDisplayDate(view.latest_bio_ai_date) || CURA_HEALTH_BODY_DEMO.assessmentDate,
-    snapshotDate: formatDisplayDate(view.latest_blood_date) || CURA_HEALTH_BODY_DEMO.snapshotDate,
-    opening: view.overview?.opening || '',
-    leftAreas: leftAreas.length > 0 ? leftAreas : CURA_HEALTH_BODY_DEMO.leftAreas,
-    rightAreas: rightAreas.length > 0
-      ? [...rightAreas, ...remaining]
-      : CURA_HEALTH_BODY_DEMO.rightAreas,
-    suggestions: uniqueSuggestions.length > 0
-      ? uniqueSuggestions
-      : CURA_HEALTH_BODY_DEMO.suggestions,
+    assessmentDate: formatDisplayDate(source.latest_bio_ai_date),
+    snapshotDate: formatDisplayDate(source.latest_blood_date),
+    opening: source.overview?.opening || '',
+    leftAreas,
+    rightAreas: [...rightAreas, ...remaining],
+    suggestions: [...new Set(suggestionPool)].slice(0, 4),
   };
 };

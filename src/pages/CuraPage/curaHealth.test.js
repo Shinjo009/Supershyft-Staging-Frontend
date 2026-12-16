@@ -1,5 +1,5 @@
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
-import { mapHealthExplanationCategoryDetail } from './mapHealthExplanationView';
+import { mapHealthExplanationCategoryDetail, mapHealthExplanationToBodyView } from './mapHealthExplanationView';
 
 const finding = (id, name, status, extra = {}) => ({
   id,
@@ -76,5 +76,21 @@ describe('mapHealthExplanationCategoryDetail', () => {
       'x',
     );
     expect(detail.markers).toHaveLength(1);
+  });
+});
+
+describe('mapHealthExplanationToBodyView', () => {
+  it.each([[null], [undefined], [{}]])('never fills in sample results for %p', (view) => {
+    expect(mapHealthExplanationToBodyView(view)).toMatchObject({
+      hasResults: false,
+      hasAges: false,
+      actualAge: null,
+      bioAge: null,
+      snapshotDate: '',
+      leftAreas: [],
+      rightAreas: [],
+      suggestions: [],
+    });
+    expect(mapHealthExplanationCategoryDetail(view, 'thyroid_health')).toBeNull();
   });
 });
