@@ -249,7 +249,7 @@ describe('CURA reply layout', () => {
 
 describe('thinking lines', () => {
   it('follows the stage CURA reports and moves through a long one without looping', () => {
-    expect(thinkingLine('FETCHING_BLOOD_DATA')).toBe('Reading your blood results');
+    expect(thinkingLine('FETCHING_BLOOD_DATA')).toBe('Going through your blood results');
     const long = [0, 1, 2, 3, 9].map((step) => thinkingLine('REASONING', step));
     expect(new Set(long.slice(0, 3)).size).toBe(3);
     expect(long[4]).toBe(long[2]);
@@ -257,7 +257,7 @@ describe('thinking lines', () => {
 
   it('falls back safely for a stage it does not know', () => {
     expect(stageOf({ stage: 'SOMETHING_NEW' })).toBe('');
-    expect(thinkingLine('')).toBe('Understanding your question');
+    expect(thinkingLine('')).toBe('Let me look into this for you');
   });
 });
 
