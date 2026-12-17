@@ -1066,3 +1066,35 @@
   letter-spacing: 0.24px;
   cursor: pointer;
 }
+.packages-page__cura-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* Clears the fixed header, which overlaps the top of the list. */
+  margin: 46px 0 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid rgba(155, 61, 245, 0.5);
+  border-radius: 16px;
+  background: rgba(124, 58, 237, 0.16);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: #fff;
+}
+
+.packages-page__cura-pick p {
+  margin: 0;
+}
+
+.packages-page__cura-pick button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #9fd4ff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

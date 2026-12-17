@@ -316,6 +316,8 @@ function App() {
   const [curaReturnPage, setCuraReturnPage] = useState('profile');
   const [curaMe, setCuraMe] = useState(null);
   const [curaMeLoading, setCuraMeLoading] = useState(false);
+  // What the person told CURA they want to check, so Packages does not ask again.
+  const [packagesPick, setPackagesPick] = useState(null);
   const curaOpenRef = useRef(0);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
@@ -437,6 +439,12 @@ function App() {
     if (currentPage === 'super-club' || currentPage === 'super-club-early-access') {
       setSuperclubPlaylistPayload(payload);
       setCurrentPage('super-club-playlist-confirm');
+    }
+  }, [currentPage]);
+
+  useEffect(() => {
+    if (['home', 'doctors', 'profile', 'login', 'super-club'].includes(currentPage)) {
+      setPackagesPick(null);
     }
   }, [currentPage]);
 
@@ -2337,6 +2345,8 @@ function App() {
         <PackagesPage
           accountScopeId={selectedAccountId ?? currentUserId}
           customPackageCard={customPackageCard}
+          curaPick={packagesPick}
+          onClearCuraPick={() => setPackagesPick(null)}
           onNavigateHome={navigateToHome}
           onNavigateToSuperClub={navigateToSuperClubFlow}
           onOpenCura={() => openCura('packages')}
@@ -2719,6 +2729,10 @@ function App() {
             setCurrentPage(curaReturnPage || 'home');
           }}
           onSeeMarkers={() => setCurrentPage('blood-markers')}
+          onOpenPackages={(pick) => {
+            setPackagesPick(pick || null);
+            setCurrentPage('packages');
+          }}
         />
       )}
 

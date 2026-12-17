@@ -486,6 +486,22 @@ export const computePackageRecommendations = ({
   return ranked;
 };
 
+/** Packages that cover one concern, best first. Empty when none do. */
+export const findPackagesForConcern = ({
+  age, gender, concern, packageCards = [],
+}) => {
+  const covers = CONCERN_MAP[concern]?.primary || [];
+  return computePackageRecommendations({
+    age, gender, persona: '', concerns: [concern], packageCards,
+  })
+    .map((row) => row.package)
+    .filter((pkg) => pkg.tags.some((tag) => covers.includes(tag)))
+    // A package named for the concern comes before one that only touches on it.
+    .map((pkg) => ({ pkg, named: covers.some((tag) => pkg.displayName.toLowerCase().includes(tag)) }))
+    .sort((a, b) => Number(b.named) - Number(a.named))
+    .map(({ pkg }) => pkg);
+};
+
 const PROFILE_ONLY_WEIGHT_ONE = WEIGHT_ONE / (WEIGHT_ONE + WEIGHT_THREE);
 const PROFILE_ONLY_WEIGHT_THREE = WEIGHT_THREE / (WEIGHT_ONE + WEIGHT_THREE);
 

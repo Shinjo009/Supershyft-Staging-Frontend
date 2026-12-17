@@ -33,6 +33,7 @@ import { ComplimentaryConsultationPromoIcon } from './PackageFaceCard';
 import {
   buildConcernsFromMcq,
   computePackageRecommendations,
+  findPackagesForConcern,
   computeProfileOnlyPackageRecommendations,
 } from '../../utils/packageRecommendationEngine';
 import {
@@ -433,6 +434,8 @@ const PackagesPage = ({
   onNavigateToSuperClub,
   onOpenCura,
   customPackageCard,
+  curaPick = null,
+  onClearCuraPick,
 }) => {
   const [activeFilterKey, setActiveFilterKey] = useState('all');
   const [filterChips, setFilterChips] = useState(getInitialFilterChipsFromCache);
@@ -527,8 +530,23 @@ const PackagesPage = ({
 
     const isNewUser = isPackageOnboardingEligible(accountScopeId);
     const forYouIsGeneric = !hasPersonalizedForYouRecommendations(saved);
-    setShowPackageOnboarding(isNewUser && forYouIsGeneric);
-  }, [accountScopeId]);
+    // Someone sent here by CURA has already said what they want, or asked for these questions.
+    setShowPackageOnboarding(
+      curaPick?.help ? true : !curaPick?.concern && isNewUser && forYouIsGeneric
+    );
+  }, [accountScopeId, curaPick]);
+
+  const curaMatchIds = useMemo(() => {
+    if (!curaPick?.concern || packageCardsFromApi.length === 0) {
+      return null;
+    }
+    return findPackagesForConcern({
+      age: forYouProfile?.age ?? 28,
+      gender: forYouProfile?.gender,
+      concern: curaPick.concern,
+      packageCards: packageCardsFromApi,
+    }).map((pkg) => Number(pkg.id));
+  }, [curaPick, forYouProfile?.age, forYouProfile?.gender, packageCardsFromApi]);
 
   const resolveForYouChipKey = useCallback(() => {
     const chip = (Array.isArray(filterChips) ? filterChips : [])
@@ -550,6 +568,7 @@ const PackagesPage = ({
       packageCards: packageCardsFromApi,
     });
 
+    onClearCuraPick?.();
     const payload = {
       skipped: false,
       source: 'questionnaire',
@@ -573,6 +592,7 @@ const PackagesPage = ({
     setActiveFilterKey(resolveForYouChipKey());
   }, [
     accountScopeId,
+    onClearCuraPick,
     forYouProfile?.age,
     forYouProfile?.gender,
     packageCardsFromApi,
@@ -590,6 +610,7 @@ const PackagesPage = ({
       packageCards: packageCardsFromApi,
     });
 
+    onClearCuraPick?.();
     const payload = {
       skipped: true,
       source: 'profile_only',
@@ -613,6 +634,7 @@ const PackagesPage = ({
     setActiveFilterKey(resolveForYouChipKey());
   }, [
     accountScopeId,
+    onClearCuraPick,
     forYouProfile?.age,
     forYouProfile?.gender,
     packageCardsFromApi,
@@ -785,9 +807,18 @@ const PackagesPage = ({
       return packageValues.has(selectedKey) || (selectedLabel ? packageValues.has(selectedLabel) : false);
     });
 
+    if (selectedKey === 'all' && curaMatchIds?.length) {
+      const place = (pkg) => {
+        const index = curaMatchIds.indexOf(Number(pkg.id));
+        return index < 0 ? curaMatchIds.length : index;
+      };
+      filteredCards.sort((a, b) => place(a) - place(b));
+    }
+
     return appendCustomCard(applySearchFilter(filteredCards));
   }, [
     activeFilterKey,
+    curaMatchIds,
     customPackageCard,
     filterChips,
     forYouProfile,
@@ -928,6 +959,16 @@ const PackagesPage = ({
       </div>
 
       <div className="packages-page__content" ref={contentScrollRef}>
+        {curaMatchIds && activeFilterKey === 'all' && !normalizedQuery ? (
+          <div className="packages-page__cura-pick" role="status">
+            <p>
+              {curaMatchIds.length > 0
+                ? <>Picked with CURA: <strong>{curaPick.label}</strong> first</>
+                : <>No package just for <strong>{curaPick.label}</strong> yet. Here are all of them.</>}
+            </p>
+            <button type="button" onClick={() => onOpenCura?.()}>Back to CURA</button>
+          </div>
+        ) : null}
         <section className="packages-page__cards" aria-label="Packages list">
           {visibleCards.map((pkg) => {
             if (isElitePerformanceFemalePackage(pkg) || isElitePerformanceMalePackage(pkg)) {
@@ -1195,7 +1236,7 @@ const PackagesPage = ({
       {isOnboardingOverlayOpen ? (
         <PackageOnboardingMcqPage
           isOverlay
-          onBack={onNavigateHome}
+          onBack={curaPick?.help ? () => onOpenCura?.() : onNavigateHome}
           onSkip={handlePackageOnboardingSkip}
           onComplete={handlePackageOnboardingComplete}
           profileGender={forYouProfile?.gender}

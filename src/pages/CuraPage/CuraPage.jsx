@@ -42,6 +42,7 @@ import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
 import { createReveal, prefersReducedMotion } from './curaReveal';
 import CuraListening from './CuraListening';
+import { CuraHomeLoading, CuraNewUserHome, CuraNewUserStep } from './CuraNewUser';
 import { joinDraft, startDictation } from './curaSpeech';
 import {
   THINKING_LINES, isWritingStage, lineForStage, stageOf,
@@ -527,7 +528,7 @@ const RiskChip = ({ card }) => (
   </div>
 );
 
-const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading = false, onBack, onSeeMarkers }) => {
+const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading = false, onBack, onSeeMarkers, onOpenPackages }) => {
   const [draft, setDraft] = useState('');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null);
@@ -576,6 +577,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
     || 'How can I help you understand your health better?',
   ).trim();
   const heroSupporting = String(homeCopy?.supporting || '').trim();
+  // Only when CURA is sure there are no reports. "unknown" keeps the usual home.
+  const newUser = homeCopy?.screen === 'new_user' && homeCopy.new_user ? homeCopy.new_user : null;
+  const [newUserSteps, setNewUserSteps] = useState([]);
+  const newUserStep = newUser ? newUserSteps.at(-1) : null;
   const starterPrompts = useMemo(() => {
     const starters = meProfile?.starters && typeof meProfile.starters === 'object'
       ? meProfile.starters
@@ -590,12 +595,18 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
       .filter(Boolean);
   }, [meProfile]);
   const genderKey = normalizeCuraGender(userGender);
+  const newUserHint = !newUser || activeTopicId ? '' : (
+    (newUserStep?.name === 'find' && newUser.find_test.input_hint)
+    || (newUserStep?.name === 'goal' && newUser.goals.input_hint)
+    || newUser.input_hint
+  );
   const isBloodChat = activeTopicId === 'blood-report';
   const isBioAiChat = activeTopicId === 'bio-ai';
   const isNutritionChat = activeTopicId === 'nutrition';
   const isHealthBodyChat = activeTopicId === 'health-body';
   const isFreeChat = activeTopicId === 'free-chat';
-  const isChat = isBloodChat || isBioAiChat || isNutritionChat || isHealthBodyChat || isFreeChat;
+  const isGuide = Boolean(newUserStep) && !activeTopicId;
+  const isChat = isGuide || isBloodChat || isBioAiChat || isNutritionChat || isHealthBodyChat || isFreeChat;
   const healthBody = useMemo(
     () => mapHealthExplanationToBodyView(healthExplanationView),
     [healthExplanationView],
@@ -893,6 +904,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
       setHealthExplanationStatus('idle');
       setHealthExplanationView(null);
       setFreeChatMessages([]);
+      return;
+    }
+    if (isGuide) {
+      setNewUserSteps((steps) => steps.slice(0, -1));
       return;
     }
     if (chatStreamAbortRef.current) {
@@ -1587,6 +1602,23 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
         </div>
       ) : null}
 
+      {isGuide ? (
+        <div className="cura-page__chat" key={newUserSteps.length}>
+          <div className="cura-new cura-new--step">
+            <CuraNewUserStep
+              step={newUserStep}
+              content={newUser}
+              gender={userGender}
+              disabled={disclaimerOpen || isChatStreaming}
+              onStep={(step) => setNewUserSteps((steps) => [...steps, step])}
+              onStartOver={() => setNewUserSteps([])}
+              onAsk={(message) => sendFreeChatMessage(message)}
+              onOpenPackages={onOpenPackages}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {isNutritionChat || isFreeChat ? (
         <div className="cura-page__chat" ref={chatScrollRef} onWheel={markReaderScrolled} onTouchMove={markReaderScrolled}>
           <div className="cura-page__chat-thread cura-page__chat-thread--nutrition">
@@ -1623,7 +1655,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
       ) : null}
 
       {!isChat ? (
-        <div className="cura-page__body">
+        <div className={`cura-page__body${newUser ? ' cura-page__body--new' : ''}`}>
           <div className="cura-page__orb-stage">
             <div className="cura-page__hero">
               <h2 className="cura-page__hello">{heroHeading}</h2>
@@ -1642,7 +1674,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
             <CuraOrb />
           </div>
 
-          {starterPrompts.length > 0 ? (
+          {!newUser && !meLoading && starterPrompts.length > 0 ? (
             <div className="cura-page__suggestions cura-page__suggestions--home">
               {starterPrompts.map((prompt) => (
                 <button
@@ -1657,7 +1689,19 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
             </div>
           ) : null}
 
-          <div className={`cura-page__topics${voiceStatus !== 'idle' ? ' is-hidden' : ''}`}>
+          {newUser && voiceStatus === 'idle' ? (
+            <CuraNewUserHome
+              content={newUser}
+              disabled={disclaimerOpen}
+              onStep={(step) => setNewUserSteps([step])}
+            />
+          ) : null}
+          {meLoading && voiceStatus === 'idle' ? <CuraHomeLoading /> : null}
+          <div
+            className={`cura-page__topics${
+              newUser || meLoading || voiceStatus !== 'idle' ? ' is-hidden' : ''
+            }`}
+          >
             {TOPICS.map((topic) => (
               <button
                 key={topic.id}
@@ -1720,7 +1764,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
           />
         ) : (
           <div className="cura-page__input-bar">
-            <button
+            {newUser ? null : <button
               type="button"
               className="cura-page__icon-btn"
               aria-label="Add"
@@ -1730,7 +1774,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
               onClick={() => setAttachMenuOpen((open) => !open)}
             >
               <img src={plusSrc} alt="" width={20} height={20} />
-            </button>
+            </button>}
             <input
               className="cura-page__input"
               type="text"
@@ -1739,9 +1783,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
                 setVoiceNote('');
                 setDraft(event.target.value);
               }}
-              placeholder={!isChat || isHealthBodyChat
+              placeholder={newUserHint || (!isChat || isHealthBodyChat
                   ? 'Ask CURA about your health…'
-                  : 'Ask about your health…'
+                  : 'Ask about your health…')
               }
               aria-label={
                 !isChat || isHealthBodyChat
