@@ -2007,7 +2007,8 @@ function App() {
         <div className="app-home-edge-shield" aria-hidden="true" />
       ) : null}
       {/* PWA Install Prompt Banner - Fixed outside scroll container */}
-      {showInstallPrompt && (
+      {/* Not on CURA, where it covers the text box. It comes back on other pages. */}
+      {showInstallPrompt && currentPage !== 'cura' && (
         <div className="app-install-popup-wrap" role="dialog" aria-live="polite" aria-label="Install app">
             <button
               type="button"

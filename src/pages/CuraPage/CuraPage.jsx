@@ -859,7 +859,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
           text: error?.message || 'Something went wrong while contacting Cura. Please try again.',
           suggestions: [],
           streaming: false,
-          failed: true,
+          failed: !error?.dailyLimit,
         });
       } finally {
         // A chat that was left early must not end the loading state of the one that replaced it.

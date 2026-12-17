@@ -317,13 +317,16 @@ export const streamCuraChat = async ({
 
   if (!response.ok) {
     let detail = `Chat request failed (${response.status}).`;
+    let dailyLimit = false;
     try {
       const parsed = await response.json();
       detail = parsed?.error?.message || parsed?.message || parsed?.detail || detail;
+      // A second try cannot work until tomorrow. A short "too many requests" pause can.
+      dailyLimit = response.status === 429 && /today's limit/i.test(String(detail));
     } catch {
       // ignore body parse errors
     }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { dailyLimit });
   }
 
   let state = {
