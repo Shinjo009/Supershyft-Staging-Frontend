@@ -26,7 +26,13 @@ import {
 import { resendOtp, verifyOtp, refreshToken, logout } from './services/authService';
 import { createUser, getMyProfiles, saveSuperclubMcqPreferences, getMyUpcomingSlot } from './services/usersService';
 import { getMyProfile } from './services/profileService';
-import { fetchCuraMe } from './services/curaService';
+import {
+  clearCuraMe,
+  isDifferentCura,
+  loadCuraMeForOpen,
+  peekCuraMe,
+  prepareCuraMe,
+} from './services/curaMeStore';
 import { invalidateDiagnosticPackagesCache } from './services/diagnosticPackagesService';
 import {
   loadQuestionnaireContext,
@@ -309,6 +315,8 @@ function App() {
   const [currentPage, setCurrentPage] = useState(getInitialAppPage);
   const [curaReturnPage, setCuraReturnPage] = useState('profile');
   const [curaMe, setCuraMe] = useState(null);
+  const [curaMeLoading, setCuraMeLoading] = useState(false);
+  const curaOpenRef = useRef(0);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   const [isBootstrappingSession, setIsBootstrappingSession] = useState(
@@ -444,16 +452,28 @@ function App() {
   const openCura = useCallback((returnPage = 'home') => {
     setCuraReturnPage(returnPage);
     setCurrentPage('cura');
-    setCuraMe(null);
+    curaOpenRef.current += 1;
+    const openId = curaOpenRef.current;
+    // Usually loaded already, so CURA opens filled in.
+    const ready = peekCuraMe();
+    setCuraMe(ready);
+    setCuraMeLoading(!ready);
 
     (async () => {
+      let me = null;
       try {
-        const me = await fetchCuraMe();
-        setCuraMe(me && typeof me === 'object' ? me : null);
+        me = await loadCuraMeForOpen();
       } catch (error) {
         console.warn('Failed to load Cura /api/me', error);
-        setCuraMe(null);
       }
+      if (curaOpenRef.current !== openId) {
+        return;
+      }
+      // Do not change words the person is already reading unless CURA now knows something new.
+      if (!ready || isDifferentCura(ready, me)) {
+        setCuraMe(me);
+      }
+      setCuraMeLoading(false);
     })();
   }, []);
 
@@ -1787,6 +1807,8 @@ function App() {
     clearAllLegalConsent();
     clearAuthTokens();
     clearReportRequestCache();
+    clearCuraMe();
+    setCuraMe(null);
     clearStoredLatestAssessmentId();
     invalidateDiagnosticPackagesCache();
     clearSuperclubPlaylistLock();
@@ -1845,6 +1867,15 @@ function App() {
   const [showLegalConsent, setShowLegalConsent] = useState(false);
   const [legalConsentSubmitting, setLegalConsentSubmitting] = useState(false);
   const [legalConsentError, setLegalConsentError] = useState('');
+
+  useEffect(() => {
+    // Load CURA's opening content while the person is on home, so a tap on CURA has no wait.
+    if (currentPage !== 'home' || isBootstrappingSession || showLegalConsent || !legalConsentUserId) {
+      return undefined;
+    }
+    const timer = setTimeout(() => prepareCuraMe(), 800);
+    return () => clearTimeout(timer);
+  }, [currentPage, isBootstrappingSession, showLegalConsent, legalConsentUserId]);
 
   useEffect(() => {
     // Show Terms & Privacy on home after login until the user accepts.
@@ -2681,7 +2712,12 @@ function App() {
             || ''
           }
           meProfile={curaMe}
-          onBack={() => setCurrentPage(curaReturnPage || 'home')}
+          meLoading={curaMeLoading}
+          onBack={() => {
+            // The greeting may have changed after this chat. Have the next one ready.
+            prepareCuraMe({ force: true });
+            setCurrentPage(curaReturnPage || 'home');
+          }}
           onSeeMarkers={() => setCurrentPage('blood-markers')}
         />
       )}

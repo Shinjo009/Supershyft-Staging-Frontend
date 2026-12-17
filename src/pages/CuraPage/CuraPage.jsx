@@ -527,7 +527,7 @@ const RiskChip = ({ card }) => (
   </div>
 );
 
-const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, onSeeMarkers }) => {
+const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading = false, onBack, onSeeMarkers }) => {
   const [draft, setDraft] = useState('');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null);
@@ -563,14 +563,13 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     || userName
     || '',
   ).trim();
-  const name = meDisplayName || 'there';
   const homeCopy = meProfile?.home && typeof meProfile.home === 'object'
     ? meProfile.home
     : null;
   const heroHeading = String(
     homeCopy?.heading
     || meProfile?.greeting
-    || `Hello ${name}!`,
+    || (meDisplayName ? `Hi ${meDisplayName} 👋` : 'Hi there 👋'),
   ).trim();
   const heroPrimary = String(
     homeCopy?.primary
@@ -1628,7 +1627,14 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           <div className="cura-page__orb-stage">
             <div className="cura-page__hero">
               <h2 className="cura-page__hello">{heroHeading}</h2>
-              <p className="cura-page__sub">{heroPrimary}</p>
+              {meLoading ? (
+                <p className="cura-page__sub cura-page__sub--loading" aria-hidden="true">
+                  <i />
+                  <i />
+                </p>
+              ) : (
+                <p className="cura-page__sub">{heroPrimary}</p>
+              )}
               {heroSupporting ? (
                 <p className="cura-page__sub cura-page__sub--supporting">{heroSupporting}</p>
               ) : null}
