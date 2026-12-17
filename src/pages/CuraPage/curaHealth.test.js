@@ -1,3 +1,5 @@
+import { parseCuraReplyMarkdown } from './curaReplyMarkdown';
+import { stageOf, thinkingLine } from './curaThinking';
 import { NUTRITION_PROMPT, normalizeCuraNutritionReply } from './curaNutritionSummary';
 import { getRiskBand } from './curaRiskBands';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
@@ -202,7 +204,7 @@ describe('written content from the CURA response', () => {
 
 describe('Better Nutrition', () => {
   it('asks CURA about the member, not a fixed sample question', () => {
-    expect(NUTRITION_PROMPT).toBe('What should I eat based on my health results?');
+    expect(NUTRITION_PROMPT).toBe('Based on my health results and eating habits, how can I eat better?');
   });
 
   it('never fills an empty reply with sample text or suggestions', () => {
@@ -212,5 +214,48 @@ describe('Better Nutrition', () => {
       expect(reply.steps).toEqual([]);
       expect(reply.paragraphs.flat().map((part) => part.text).join('')).toBe('');
     });
+  });
+});
+
+describe('CURA reply layout', () => {
+  const flat = (parts) => parts.map((part) => part.text).join('');
+
+  it('turns headings and bullets into sections, with no raw markers left', () => {
+    const reply = normalizeCuraNutritionReply({
+      type: 'text',
+      text: 'Eat **more** pulses.\n\n## Foods to include\n\n- Dal and chana\n- Whole grains\n\n## Foods to limit\n\n- Fried foods\n\nAsk your doctor before taking iron.',
+    });
+    expect(reply.type).toBe('sections');
+    expect(reply.sections.map((item) => item.kind)).toEqual([
+      'paragraph', 'heading', 'bullets', 'heading', 'bullets', 'paragraph',
+    ]);
+    expect(reply.sections[2].items.map(flat)).toEqual(['Dal and chana', 'Whole grains']);
+    expect(flat(reply.sections[5].parts)).toBe('Ask your doctor before taking iron.');
+    expect(JSON.stringify(reply.sections)).not.toMatch(/##|\*\*|- /);
+  });
+
+  it('never shows a half arrived marker while streaming', () => {
+    const { sections } = parseCuraReplyMarkdown('Intro.\n\n## Foods\n\n- Dal\n- ', { streaming: true });
+    expect(sections.at(-1).items.map(flat)).toEqual(['Dal']);
+  });
+
+  it('keeps the designs for numbered steps, next steps and plain text', () => {
+    expect(parseCuraReplyMarkdown('Intro.\n\n1. One\nBody').type).toBe('steps');
+    expect(parseCuraReplyMarkdown('Intro.\n\n1. One\n\n## Next steps\n\n- Walk').type).toBe('structured');
+    expect(parseCuraReplyMarkdown('Just a sentence.').type).toBe('text');
+  });
+});
+
+describe('thinking lines', () => {
+  it('follows the stage CURA reports and moves through a long one without looping', () => {
+    expect(thinkingLine('FETCHING_BLOOD_DATA')).toBe('Reading your blood results');
+    const long = [0, 1, 2, 3, 9].map((step) => thinkingLine('REASONING', step));
+    expect(new Set(long.slice(0, 3)).size).toBe(3);
+    expect(long[4]).toBe(long[2]);
+  });
+
+  it('falls back safely for a stage it does not know', () => {
+    expect(stageOf({ stage: 'SOMETHING_NEW' })).toBe('');
+    expect(thinkingLine('')).toBe('Understanding your question');
   });
 });

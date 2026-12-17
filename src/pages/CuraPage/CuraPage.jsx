@@ -40,6 +40,7 @@ import {
 import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
+import { stageOf, thinkingLine } from './curaThinking';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
 
@@ -93,6 +94,44 @@ const RichText = ({ parts }) => (
   </>
 );
 
+const THINKING_LINE_MS = 3000;
+
+const ThinkingLine = ({ stage }) => {
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    setStep(0);
+    const timer = setInterval(() => setStep((current) => current + 1), THINKING_LINE_MS);
+    return () => clearInterval(timer);
+  }, [stage]);
+
+  const line = thinkingLine(stage, step);
+  return (
+    <div className="cura-page__thinking" role="status">
+      <span className="cura-page__thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+      <span key={line} className="cura-page__thinking-line">{line}</span>
+    </div>
+  );
+};
+
+const ReplySections = ({ sections }) => sections.map((section, index) => {
+  const key = `${section.kind}-${index}`;
+  if (section.kind === 'heading') {
+    return <h3 key={key} className="cura-page__reply-heading">{section.text}</h3>;
+  }
+  if (section.kind === 'paragraph') {
+    return <p key={key}><RichText parts={section.parts} /></p>;
+  }
+  const List = section.kind === 'numbers' ? 'ol' : 'ul';
+  return (
+    <List key={key} className={`cura-page__reply-list cura-page__reply-list--${section.kind}`}>
+      {section.items.map((item, itemIndex) => (
+        <li key={`${key}-${itemIndex}`}><RichText parts={item} /></li>
+      ))}
+    </List>
+  );
+});
+
 const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) => {
   const normalized = normalizeCuraNutritionReply(reply || {});
   const suggestions = showSuggestions
@@ -112,6 +151,7 @@ const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) 
   const bubbleClass = [
     'cura-page__bot-bubble',
     isStructured ? 'cura-page__bot-bubble--steps' : 'cura-page__bot-bubble--text',
+    normalized.type === 'sections' ? 'cura-page__bot-bubble--sections' : '',
     normalized.streaming ? 'cura-page__bot-bubble--streaming' : '',
   ].filter(Boolean).join(' ');
 
@@ -168,16 +208,18 @@ const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) 
                 </p>
               ) : null}
             </>
+          ) : normalized.type === 'sections' ? (
+            <ReplySections sections={normalized.sections} />
           ) : hasTextParagraph ? (
             (normalized.paragraphs || []).map((paragraph, paragraphIndex) => (
               <p key={`bot-p-${paragraphIndex}`}>
                 <RichText parts={paragraph} />
               </p>
             ))
+          ) : normalized.streaming ? (
+            <ThinkingLine stage={reply?.stage} />
           ) : (
-            <p className="cura-page__bot-streaming">
-              {normalized.streaming ? 'Thinking…' : 'No response yet.'}
-            </p>
+            <p className="cura-page__bot-streaming">No response yet.</p>
           )}
         </div>
       </div>
@@ -703,7 +745,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     const existingConversationId = conversationIdRef.current;
 
     const paintBotReply = ({
-      text: replyText, suggestions, streaming, failed = false,
+      text: replyText, suggestions, streaming, stage = '', failed = false,
     }) => {
       setFreeChatMessages((prev) => prev.map((item) => (
         item.id === botId
@@ -715,6 +757,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               text: replyText || '',
               suggestions: Array.isArray(suggestions) ? suggestions : [],
               streaming: Boolean(streaming),
+              stage,
             },
           }
           : item
@@ -728,7 +771,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           conversationId: existingConversationId,
           contextRef,
           signal: abortController.signal,
-          onUpdate: ({ conversationId, text: streamedText, suggestions, done }) => {
+          onUpdate: ({
+            conversationId, text: streamedText, suggestions, stage, done,
+          }) => {
             if (conversationId) {
               conversationIdRef.current = conversationId;
             }
@@ -737,6 +782,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               text: streamedText || '',
               suggestions,
               streaming: !done,
+              stage: stageOf({ stage }),
             });
           },
         });

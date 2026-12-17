@@ -4,7 +4,7 @@ import { parseCuraReplyMarkdown, parseInlineMarkdown } from './curaReplyMarkdown
  * What the Better Nutrition card asks CURA. The wording matters: CURA reads this as a food question
  * about the member's own results, so check the answer again before changing it.
  */
-export const NUTRITION_PROMPT = 'What should I eat based on my health results?';
+export const NUTRITION_PROMPT = 'Based on my health results and eating habits, how can I eat better?';
 
 const toRichParts = (value) => {
   if (Array.isArray(value)) {

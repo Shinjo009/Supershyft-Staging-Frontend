@@ -79,6 +79,73 @@ const isBullet = (line) => /^[-•*]\s+\S+/.test(String(line || '').trim());
 
 const parseBullet = (line) => String(line || '').trim().replace(/^[-•*]\s+/, '');
 
+const HEADING = /^#{1,6}\s+(.+?)\s*#*$/;
+const BOLD_HEADING = /^\*\*([^*]{2,80}?):?\*\*:?$/;
+
+/**
+ * Headings, bullets and paragraphs in the order CURA wrote them.
+ */
+export const parseSections = (text, { streaming = false } = {}) => {
+  const sections = [];
+  const inline = (value) => parseInlineMarkdown(value, { streaming });
+  let open = null;
+
+  String(text || '').split('\n').forEach((line) => {
+    const raw = line.trim();
+    // A marker whose text has not arrived yet.
+    if (!raw || /^(#{1,6}|[-•*]|\d+[.)])$/.test(raw)) {
+      if (!raw && open?.kind === 'paragraph') {
+        open = null;
+      }
+      return;
+    }
+    const heading = raw.match(HEADING) || raw.match(BOLD_HEADING);
+    if (heading) {
+      sections.push({ kind: 'heading', text: stripMd(heading[1]) });
+      open = null;
+      return;
+    }
+    const numbered = raw.match(/^\d+[.)]\s+(.+)$/);
+    if (numbered || isBullet(raw)) {
+      const kind = numbered ? 'numbers' : 'bullets';
+      if (open?.kind !== kind) {
+        open = { kind, items: [] };
+        sections.push(open);
+      }
+      open.items.push(numbered ? numbered[1] : parseBullet(raw));
+      return;
+    }
+    // An indented line continues the bullet above it.
+    if (open?.items && /^\s/.test(line)) {
+      open.items[open.items.length - 1] += ` ${raw}`;
+      return;
+    }
+    if (open?.kind === 'paragraph') {
+      open.text += `\n${raw}`;
+      return;
+    }
+    open = { kind: 'paragraph', text: raw };
+    sections.push(open);
+  });
+
+  return sections.map((section) => {
+    if (section.items) {
+      return { kind: section.kind, items: section.items.map(inline) };
+    }
+    return section.kind === 'heading' ? section : { kind: section.kind, parts: inline(section.text) };
+  });
+};
+
+const hasSections = (text) => {
+  const lines = text.split('\n').map((line) => line.trim());
+  // "Next steps" lists and plain numbered answers keep their own card design.
+  if (lines.some(isNextStepsHeading)) {
+    return false;
+  }
+  return lines.some((line) => HEADING.test(line))
+    || (lines.some(isBullet) && !lines.some(isNumberedStep));
+};
+
 /**
  * Convert raw assistant markdown into a normalized reply object.
  */
@@ -88,6 +155,19 @@ export const parseCuraReplyMarkdown = (rawText = '', { streaming = false } = {})
     return {
       type: 'text',
       paragraphs: [[{ text: '' }]],
+      intro: [],
+      steps: [],
+      nextStepsTitle: '',
+      nextSteps: [],
+      closing: [],
+    };
+  }
+
+  if (hasSections(text)) {
+    return {
+      type: 'sections',
+      sections: parseSections(text, { streaming }),
+      paragraphs: [],
       intro: [],
       steps: [],
       nextStepsTitle: '',

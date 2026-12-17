@@ -200,7 +200,17 @@ const applyAbsoluteText = (currentText, absolute) => {
 };
 
 const applyPayload = (payload, state) => {
+  const type = eventTypeOf(payload);
+  if (type === 'error') {
+    // Its message is about the request. It is not an answer.
+    throw new Error(payload.message || 'Something went wrong while contacting Cura. Please try again.');
+  }
   const next = { ...state, changed: false };
+  if (type === 'progress') {
+    next.stage = payload.stage || next.stage;
+    next.changed = next.stage !== state.stage;
+    return next;
+  }
   const conversationId = extractConversationId(payload);
   if (conversationId) {
     next.conversationId = conversationId;
@@ -320,6 +330,7 @@ export const streamCuraChat = async ({
     conversationId: conversationId || '',
     text: '',
     suggestions: [],
+    stage: '',
     done: false,
     changed: false,
   };
@@ -329,6 +340,7 @@ export const streamCuraChat = async ({
       conversationId: state.conversationId,
       text: state.text,
       suggestions: state.suggestions,
+      stage: state.stage,
       done: forceDone || state.done,
     });
   };
