@@ -6,7 +6,7 @@ export const THINKING_LINES = [
   'Let me look into this for you',
   'Going through your health records',
   'Finding what matters most for you',
-  'Putting it in simple words for you',
+  'Preparing your answer',
 ];
 
 const LINE_OF_STAGE = {
