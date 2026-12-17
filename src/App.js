@@ -26,6 +26,7 @@ import {
 import { resendOtp, verifyOtp, refreshToken, logout } from './services/authService';
 import { createUser, getMyProfiles, saveSuperclubMcqPreferences, getMyUpcomingSlot } from './services/usersService';
 import { getMyProfile } from './services/profileService';
+import { clearHealthView } from './services/curaHealthViewStore';
 import {
   clearCuraMe,
   isDifferentCura,
@@ -1816,6 +1817,7 @@ function App() {
     clearAuthTokens();
     clearReportRequestCache();
     clearCuraMe();
+    clearHealthView();
     setCuraMe(null);
     clearStoredLatestAssessmentId();
     invalidateDiagnosticPackagesCache();

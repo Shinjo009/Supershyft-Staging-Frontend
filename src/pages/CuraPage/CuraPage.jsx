@@ -37,7 +37,7 @@ import {
   mapHealthExplanationCategoryDetail,
   mapHealthExplanationToBodyView,
 } from './mapHealthExplanationView';
-import { fetchHealthExplanationView } from '../../services/curaService';
+import { loadHealthView, peekHealthView, prepareHealthView } from '../../services/curaHealthViewStore';
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
 import { createReveal, prefersReducedMotion } from './curaReveal';
@@ -963,11 +963,25 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
     dictationRef.current?.cancel();
   }, []);
 
+  // Get the results ready while the person is still on the first screen.
+  const hasResults = homeCopy?.screen === 'has_results';
+  useEffect(() => {
+    if (hasResults) {
+      prepareHealthView();
+    }
+  }, [hasResults]);
+
   const loadHealthExplanation = async () => {
+    const ready = peekHealthView();
+    if (ready) {
+      setHealthExplanationView(ready);
+      setHealthExplanationStatus('ready');
+      return;
+    }
     setHealthExplanationView(null);
     setHealthExplanationStatus('loading');
     try {
-      const view = await fetchHealthExplanationView();
+      const view = await loadHealthView();
       if (!view || typeof view !== 'object') {
         throw new Error('Health explanation view is empty.');
       }
