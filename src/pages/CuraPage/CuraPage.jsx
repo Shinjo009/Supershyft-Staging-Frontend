@@ -41,7 +41,9 @@ import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
 import { createReveal, prefersReducedMotion } from './curaReveal';
-import { stageOf, thinkingLine } from './curaThinking';
+import {
+  THINKING_LINES, isWritingStage, lineForStage, stageOf,
+} from './curaThinking';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
 
@@ -95,18 +97,23 @@ const RichText = ({ parts }) => (
   </>
 );
 
-const THINKING_LINE_MS = 3000;
+const THINKING_LINE_MS = 3500;
 
 const ThinkingLine = ({ stage }) => {
-  const [step, setStep] = useState(0);
+  const [index, setIndex] = useState(0);
 
   useEffect(() => {
-    setStep(0);
-    const timer = setInterval(() => setStep((current) => current + 1), THINKING_LINE_MS);
-    return () => clearInterval(timer);
+    // Only ever moves forward, even if CURA goes back to read something else.
+    const moveTo = (next) => setIndex((current) => Math.max(current, next));
+    moveTo(lineForStage(stage));
+    if (!isWritingStage(stage)) {
+      return undefined;
+    }
+    const timer = setTimeout(() => moveTo(THINKING_LINES.length - 1), THINKING_LINE_MS);
+    return () => clearTimeout(timer);
   }, [stage]);
 
-  const line = thinkingLine(stage, step);
+  const line = THINKING_LINES[index];
   return (
     <div className="cura-page__thinking" role="status">
       <span className="cura-page__thinking-dots" aria-hidden="true"><i /><i /><i /></span>

@@ -1,6 +1,6 @@
 import { createReveal, revealSlice } from './curaReveal';
 import { parseCuraReplyMarkdown } from './curaReplyMarkdown';
-import { stageOf, thinkingLine } from './curaThinking';
+import { THINKING_LINES, lineForStage, stageOf } from './curaThinking';
 import { NUTRITION_PROMPT, normalizeCuraNutritionReply } from './curaNutritionSummary';
 import { getRiskBand } from './curaRiskBands';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
@@ -248,16 +248,15 @@ describe('CURA reply layout', () => {
 });
 
 describe('thinking lines', () => {
-  it('follows the stage CURA reports and moves through a long one without looping', () => {
-    expect(thinkingLine('FETCHING_BLOOD_DATA')).toBe('Going through your blood results');
-    const long = [0, 1, 2, 3, 9].map((step) => thinkingLine('REASONING', step));
-    expect(new Set(long.slice(0, 3)).size).toBe(3);
-    expect(long[4]).toBe(long[2]);
+  it('has four lines, and only mentions health records when CURA reads them', () => {
+    expect(THINKING_LINES).toHaveLength(4);
+    expect(lineForStage('FETCHING_BLOOD_DATA')).toBe(1);
+    expect(lineForStage('CHECKING_MEDICAL_EVIDENCE')).not.toBe(1);
   });
 
   it('falls back safely for a stage it does not know', () => {
     expect(stageOf({ stage: 'SOMETHING_NEW' })).toBe('');
-    expect(thinkingLine('')).toBe('Let me look into this for you');
+    expect(lineForStage('')).toBe(0);
   });
 });
 
