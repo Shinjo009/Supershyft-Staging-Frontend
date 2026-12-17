@@ -1,3 +1,6 @@
+import {
+  BROWSER_SPEECH_NOTICE, joinDraft, speechLanguage, startDictation,
+} from './curaSpeech';
 import { getErrorMessage } from '../../services/apiClient';
 import { createReveal, revealSlice } from './curaReveal';
 import { parseCuraReplyMarkdown } from './curaReplyMarkdown';
@@ -301,4 +304,91 @@ it('shows the reason CURA gives, such as voice input being unavailable', () => {
   expect(getErrorMessage({ error: { code: 'VOICE_UNAVAILABLE', message: 'Please type your message.' } }))
     .toBe('Please type your message.');
   expect(getErrorMessage({})).toBe('Request failed. Please try again.');
+});
+
+describe('dictation', () => {
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  let last;
+  class Recognition {
+    constructor() {
+      last = this;
+      this.start = jest.fn();
+      this.stop = jest.fn(() => this.onend());
+      this.abort = jest.fn();
+    }
+  }
+  const listen = () => {
+    const calls = { text: [], error: [], notice: [], end: 0 };
+    const session = startDictation({
+      onText: (value) => calls.text.push(value),
+      onError: (value) => calls.error.push(value),
+      onNotice: (value) => calls.notice.push(value),
+      onEnd: () => { calls.end += 1; },
+    });
+    return { calls, session };
+  };
+  const heard = (...words) => ({ results: words.map((transcript) => [{ transcript }]) });
+
+  beforeEach(() => { window.webkitSpeechRecognition = Recognition; });
+  afterEach(() => {
+    delete window.webkitSpeechRecognition;
+    delete window.CuraNativeSpeech;
+    delete window.__curaSpeech;
+  });
+
+  it('shows words as they are spoken, and corrects an earlier guess', async () => {
+    const { calls, session } = listen();
+    await settle();
+    last.onresult(heard('what is my'));
+    last.onresult(heard('what is my', 'L D L'));
+    last.onresult(heard('what is my', 'LDL'));
+    expect(calls.text).toEqual(['what is my', 'what is my L D L', 'what is my LDL']);
+    expect(calls.notice).toEqual([BROWSER_SPEECH_NOTICE]);
+    session.stop();
+    expect(calls.end).toBe(1);
+    expect(calls.error).toEqual([]);
+  });
+
+  it('ignores anything that arrives after it is cancelled', async () => {
+    const { calls, session } = listen();
+    await settle();
+    session.cancel();
+    last.onresult(heard('late words'));
+    expect(calls.text).toEqual([]);
+    expect(last.abort).toHaveBeenCalled();
+  });
+
+  it('says why when the microphone is blocked or voice is not supported', async () => {
+    const blocked = listen();
+    await settle();
+    last.onerror({ error: 'not-allowed' });
+    last.onend();
+    expect(blocked.calls.error[0]).toMatch(/microphone is blocked/i);
+    expect(blocked.calls.end).toBe(1);
+
+    delete window.webkitSpeechRecognition;
+    const missing = listen();
+    await settle();
+    expect(missing.calls.error[0]).toMatch(/mic on your keyboard/i);
+  });
+
+  it('uses the SuperShyft app on the device when it offers speech', async () => {
+    window.CuraNativeSpeech = {
+      available: async () => ({ onDevice: true, languages: ['en-IN'] }),
+      start: jest.fn(async () => {}), stop: jest.fn(async () => {}), cancel: jest.fn(async () => {}),
+    };
+    const { calls } = listen();
+    await settle();
+    window.__curaSpeech.onPartial('how is');
+    window.__curaSpeech.onFinal('how is my sleep');
+    expect(calls.text).toEqual(['how is', 'how is my sleep']);
+    expect(calls.notice).toEqual([]);
+  });
+
+  it('keeps typed words and picks an Indian language', () => {
+    expect(joinDraft('Hello ', 'how are you')).toBe('Hello how are you');
+    expect(speechLanguage('hi')).toBe('hi-IN');
+    expect(speechLanguage('en-US')).toBe('en-IN');
+    expect(speechLanguage('fr')).toBe('en-IN');
+  });
 });

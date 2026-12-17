@@ -2954,10 +2954,13 @@
   animation: cura-mic-pulse 1.2s ease-in-out infinite;
 }
 
-.cura-page__mic--busy,
-.cura-page__header-mic--busy {
-  opacity: 0.55;
-  cursor: wait;
+.cura-page__voice-note {
+  margin: 8px 0 0;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: center;
+  color: #d6d6d6;
 }
 
 @keyframes cura-mic-pulse {

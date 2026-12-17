@@ -37,10 +37,11 @@ import {
   mapHealthExplanationCategoryDetail,
   mapHealthExplanationToBodyView,
 } from './mapHealthExplanationView';
-import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
+import { fetchHealthExplanationView } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
 import { createReveal, prefersReducedMotion } from './curaReveal';
+import { joinDraft, startDictation } from './curaSpeech';
 import {
   THINKING_LINES, isWritingStage, lineForStage, stageOf,
 } from './curaThinking';
@@ -541,7 +542,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const [disclaimerOpen, setDisclaimerOpen] = useState(() => !hasSeenCuraDisclaimer());
   const [isChatStreaming, setIsChatStreaming] = useState(false);
   const [disclaimerExpanded, setDisclaimerExpanded] = useState(false);
-  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | recording | transcribing
+  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | recording
+  const [voiceNote, setVoiceNote] = useState('');
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
@@ -552,10 +554,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const conversationIdRef = useRef('');
   const threadOrderRef = useRef(0);
   const chatStreamAbortRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const mediaStreamRef = useRef(null);
-  const voiceChunksRef = useRef([]);
-  const voiceAbortRef = useRef(null);
+  const dictationRef = useRef(null);
+  const draftInputRef = useRef(null);
   const meDisplayName = String(
     meProfile?.display_name
     || meProfile?.first_name
@@ -736,6 +736,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       setActiveTopicId('free-chat');
     }
     setDraft('');
+    endDictation();
 
     const userId = `user-${Date.now()}`;
     const botId = `bot-${Date.now() + 1}`;
@@ -860,6 +861,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   };
 
   const handleBack = () => {
+    endDictation();
     if (isHealthBodyChat && activeMarkerId) {
       setActiveMarkerId(null);
       return;
@@ -901,139 +903,48 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     onBack?.();
   };
 
-  const stopMediaTracks = () => {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
+  const endDictation = () => {
+    dictationRef.current?.cancel();
+    dictationRef.current = null;
+    setVoiceStatus('idle');
+    setVoiceNote('');
   };
 
-  const stopVoiceRecording = () => {
-    const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') {
-      try {
-        recorder.stop();
-      } catch {
-        // ignore stop errors
-      }
-    }
-    mediaRecorderRef.current = null;
-    stopMediaTracks();
-  };
-
-  const handleVoiceInput = async () => {
-    if (disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing') {
+  const handleVoiceInput = () => {
+    if (disclaimerOpen || isChatStreaming) {
       return;
     }
-
-    if (voiceStatus === 'recording') {
-      stopVoiceRecording();
+    if (dictationRef.current) {
+      dictationRef.current.stop();
       return;
     }
-
-    if (!navigator?.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      window.alert('Voice input is not supported in this browser.');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      voiceChunksRef.current = [];
-
-      const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : MediaRecorder.isTypeSupported('audio/mp4')
-            ? 'audio/mp4'
-            : '';
-      const recorder = preferredMime
-        ? new MediaRecorder(stream, { mimeType: preferredMime })
-        : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          voiceChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onerror = () => {
-        stopMediaTracks();
-        mediaRecorderRef.current = null;
+    // The words go after anything already typed. The person reads them and presses send.
+    const typed = draft;
+    setVoiceNote('');
+    setVoiceStatus('recording');
+    dictationRef.current = startDictation({
+      onText: (heard) => setDraft(joinDraft(typed, heard)),
+      onNotice: setVoiceNote,
+      onError: setVoiceNote,
+      onEnd: () => {
+        dictationRef.current = null;
         setVoiceStatus('idle');
-      };
-
-      recorder.onstop = async () => {
-        stopMediaTracks();
-        mediaRecorderRef.current = null;
-        const chunks = voiceChunksRef.current;
-        voiceChunksRef.current = [];
-        const blobType = chunks[0]?.type || preferredMime || 'audio/webm';
-        const audioBlob = chunks.length > 0 ? new Blob(chunks, { type: blobType }) : null;
-
-        if (!audioBlob || audioBlob.size < 1) {
-          setVoiceStatus('idle');
-          return;
-        }
-
-        if (voiceAbortRef.current) {
-          voiceAbortRef.current.abort();
-        }
-        const abortController = new AbortController();
-        voiceAbortRef.current = abortController;
-        setVoiceStatus('transcribing');
-
-        try {
-          const result = await transcribeCuraVoice(audioBlob, { signal: abortController.signal });
-          const transcript = String(result?.text || '').trim();
-          if (transcript) {
-            setDraft((prev) => {
-              const current = String(prev || '').trim();
-              return current ? `${current} ${transcript}` : transcript;
-            });
-          }
-        } catch (error) {
-          if (error?.name !== 'AbortError') {
-            console.warn('Cura voice transcription failed', error);
-            window.alert(error?.message || 'Could not transcribe your voice. Please try again.');
-          }
-        } finally {
-          if (voiceAbortRef.current === abortController) {
-            voiceAbortRef.current = null;
-          }
-          setVoiceStatus('idle');
-        }
-      };
-
-      recorder.start();
-      setVoiceStatus('recording');
-    } catch (error) {
-      console.warn('Cura microphone permission failed', error);
-      stopMediaTracks();
-      setVoiceStatus('idle');
-      window.alert('Microphone access is required for voice input.');
-    }
+      },
+    });
   };
+
+  useEffect(() => {
+    // Keep the newest words in view while the person speaks.
+    if (voiceStatus === 'recording' && draftInputRef.current) {
+      draftInputRef.current.scrollLeft = draftInputRef.current.scrollWidth;
+    }
+  }, [draft, voiceStatus]);
 
   useEffect(() => () => {
     if (chatStreamAbortRef.current) {
       chatStreamAbortRef.current.abort();
     }
-    if (voiceAbortRef.current) {
-      voiceAbortRef.current.abort();
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        // ignore
-      }
-    }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-    }
+    dictationRef.current?.cancel();
   }, []);
 
   const loadHealthExplanation = async () => {
@@ -1159,11 +1070,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             className={[
               'cura-page__header-mic',
               voiceStatus === 'recording' ? 'cura-page__header-mic--recording' : '',
-              voiceStatus === 'transcribing' ? 'cura-page__header-mic--busy' : '',
             ].filter(Boolean).join(' ')}
-            aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Voice input'}
+            aria-label={voiceStatus === 'recording' ? 'Stop listening' : 'Voice input'}
             aria-pressed={voiceStatus === 'recording'}
-            disabled={disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing'}
+            disabled={disclaimerOpen || isChatStreaming}
             onClick={handleVoiceInput}
           >
             <img src={micSrc} alt="" width={18} height={18} />
@@ -1804,12 +1714,18 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             <img src={plusSrc} alt="" width={20} height={20} />
           </button>
           <input
+            ref={draftInputRef}
             className="cura-page__input"
             type="text"
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={
-              !isChat || isHealthBodyChat
+            onChange={(event) => {
+              // Typing takes over from the mic.
+              endDictation();
+              setDraft(event.target.value);
+            }}
+            placeholder={voiceStatus === 'recording'
+              ? 'Listening…'
+              : !isChat || isHealthBodyChat
                 ? 'Ask CURA about your health…'
                 : 'Ask about your health…'
             }
@@ -1825,17 +1741,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             className={[
               'cura-page__mic',
               voiceStatus === 'recording' ? 'cura-page__mic--recording' : '',
-              voiceStatus === 'transcribing' ? 'cura-page__mic--busy' : '',
             ].filter(Boolean).join(' ')}
-            aria-label={
-              voiceStatus === 'recording'
-                ? 'Stop recording'
-                : voiceStatus === 'transcribing'
-                  ? 'Transcribing'
-                  : 'Voice input'
-            }
+            aria-label={voiceStatus === 'recording' ? 'Stop listening' : 'Voice input'}
             aria-pressed={voiceStatus === 'recording'}
-            disabled={disclaimerOpen || isChatStreaming || voiceStatus === 'transcribing'}
+            disabled={disclaimerOpen || isChatStreaming}
             onClick={handleVoiceInput}
           >
             <img src={micSrc} alt="" width={16} height={16} />
@@ -1849,6 +1758,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             <img src={sendSrc} alt="" width={16} height={16} />
           </button>
         </div>
+
+        {voiceNote ? <p className="cura-page__voice-note" role="status">{voiceNote}</p> : null}
 
         {!isChat || isHealthBodyChat ? (
           <p className="cura-page__disclaimer cura-page__disclaimer--home">
