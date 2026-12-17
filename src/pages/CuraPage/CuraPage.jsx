@@ -41,6 +41,7 @@ import { fetchHealthExplanationView } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
 import { createReveal, prefersReducedMotion } from './curaReveal';
+import CuraListening from './CuraListening';
 import { joinDraft, startDictation } from './curaSpeech';
 import {
   THINKING_LINES, isWritingStage, lineForStage, stageOf,
@@ -555,7 +556,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const threadOrderRef = useRef(0);
   const chatStreamAbortRef = useRef(null);
   const dictationRef = useRef(null);
-  const draftInputRef = useRef(null);
+  const typedBeforeVoiceRef = useRef('');
   const meDisplayName = String(
     meProfile?.display_name
     || meProfile?.first_name
@@ -910,6 +911,11 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     setVoiceNote('');
   };
 
+  const cancelVoiceInput = () => {
+    endDictation();
+    setDraft(typedBeforeVoiceRef.current);
+  };
+
   const handleVoiceInput = () => {
     if (disclaimerOpen) {
       return;
@@ -920,6 +926,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     }
     // The words go after anything already typed. The person reads them and presses send.
     const typed = draft;
+    typedBeforeVoiceRef.current = typed;
+    setAttachMenuOpen(false);
     setVoiceNote('');
     setVoiceStatus('starting');
     dictationRef.current = startDictation({
@@ -933,13 +941,6 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       },
     });
   };
-
-  useEffect(() => {
-    // Keep the newest words in view while the person speaks.
-    if (voiceStatus === 'recording' && draftInputRef.current) {
-      draftInputRef.current.scrollLeft = draftInputRef.current.scrollWidth;
-    }
-  }, [draft, voiceStatus]);
 
   useEffect(() => () => {
     if (chatStreamAbortRef.current) {
@@ -1650,7 +1651,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             </div>
           ) : null}
 
-          <div className="cura-page__topics">
+          <div className={`cura-page__topics${voiceStatus !== 'idle' ? ' is-hidden' : ''}`}>
             {TOPICS.map((topic) => (
               <button
                 key={topic.id}
@@ -1702,65 +1703,68 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           }}
         />
 
-        <div className="cura-page__input-bar">
-          <button
-            type="button"
-            className="cura-page__icon-btn"
-            aria-label="Add"
-            aria-expanded={attachMenuOpen}
-            aria-haspopup="menu"
-            disabled={disclaimerOpen}
-            onClick={() => setAttachMenuOpen((open) => !open)}
-          >
-            <img src={plusSrc} alt="" width={20} height={20} />
-          </button>
-          <input
-            ref={draftInputRef}
-            className="cura-page__input"
-            type="text"
-            value={draft}
-            onChange={(event) => {
-              // Typing takes over from the mic.
-              endDictation();
-              setDraft(event.target.value);
-            }}
-            placeholder={voiceStatus !== 'idle'
-              ? (voiceStatus === 'recording' ? 'Listening…' : 'Starting the mic…')
-              : !isChat || isHealthBodyChat
-                ? 'Ask CURA about your health…'
-                : 'Ask about your health…'
-            }
-            aria-label={
-              !isChat || isHealthBodyChat
-                ? 'Ask CURA about your health'
-                : 'Ask about your health'
-            }
-            disabled={disclaimerOpen}
+        {voiceStatus !== 'idle' ? (
+          <CuraListening
+            ready={voiceStatus === 'recording'}
+            words={draft}
+            note={voiceNote}
+            canSend={!isChatStreaming && Boolean(String(draft || '').trim())}
+            onStop={handleVoiceInput}
+            onCancel={cancelVoiceInput}
           />
-          <button
-            type="button"
-            className={[
-              'cura-page__mic',
-              voiceStatus === 'recording' ? 'cura-page__mic--recording' : '',
-            ].filter(Boolean).join(' ')}
-            aria-label={voiceStatus === 'idle' ? 'Voice input' : 'Stop listening'}
-            aria-pressed={voiceStatus !== 'idle'}
-            disabled={disclaimerOpen}
-            onClick={handleVoiceInput}
-          >
-            <img src={micSrc} alt="" width={16} height={16} />
-          </button>
-          <button
-            type="submit"
-            className="cura-page__send"
-            aria-label="Send"
-            disabled={disclaimerOpen || isChatStreaming || !String(draft || '').trim()}
-          >
-            <img src={sendSrc} alt="" width={16} height={16} />
-          </button>
-        </div>
+        ) : (
+          <div className="cura-page__input-bar">
+            <button
+              type="button"
+              className="cura-page__icon-btn"
+              aria-label="Add"
+              aria-expanded={attachMenuOpen}
+              aria-haspopup="menu"
+              disabled={disclaimerOpen}
+              onClick={() => setAttachMenuOpen((open) => !open)}
+            >
+              <img src={plusSrc} alt="" width={20} height={20} />
+            </button>
+            <input
+              className="cura-page__input"
+              type="text"
+              value={draft}
+              onChange={(event) => {
+                setVoiceNote('');
+                setDraft(event.target.value);
+              }}
+              placeholder={!isChat || isHealthBodyChat
+                  ? 'Ask CURA about your health…'
+                  : 'Ask about your health…'
+              }
+              aria-label={
+                !isChat || isHealthBodyChat
+                  ? 'Ask CURA about your health'
+                  : 'Ask about your health'
+              }
+              disabled={disclaimerOpen}
+            />
+            <button
+              type="button"
+              className="cura-page__mic"
+              aria-label="Voice input"
+              disabled={disclaimerOpen}
+              onClick={handleVoiceInput}
+            >
+              <img src={micSrc} alt="" width={16} height={16} />
+            </button>
+            <button
+              type="submit"
+              className="cura-page__send"
+              aria-label="Send"
+              disabled={disclaimerOpen || isChatStreaming || !String(draft || '').trim()}
+            >
+              <img src={sendSrc} alt="" width={16} height={16} />
+            </button>
+          </div>
+        )}
 
-        {voiceNote ? <p className="cura-page__voice-note" role="status">{voiceNote}</p> : null}
+        {voiceNote && voiceStatus === 'idle' ? <p className="cura-page__voice-note" role="status">{voiceNote}</p> : null}
 
         {!isChat || isHealthBodyChat ? (
           <p className="cura-page__disclaimer cura-page__disclaimer--home">

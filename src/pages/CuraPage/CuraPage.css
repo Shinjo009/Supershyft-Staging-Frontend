@@ -193,6 +193,11 @@
   flex-shrink: 0;
 }
 
+/* While the mic is on, the screen is only about listening. */
+.cura-page__topics.is-hidden {
+  display: none;
+}
+
 .cura-page__topic {
   position: relative;
   box-sizing: border-box;
@@ -2946,12 +2951,215 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
-.cura-page__mic--recording,
 .cura-page__header-mic--recording {
   border: 1px solid rgba(239, 68, 68, 0.45);
   background: rgba(239, 68, 68, 0.2);
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.25);
   animation: cura-mic-pulse 1.2s ease-in-out infinite;
+}
+
+/* Listening: the text box becomes the voice stage, in CURA's blue and violet. */
+.cura-listening {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  padding: 18px 16px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 70% 90% at 50% 60%, rgba(124, 58, 237, 0.28), transparent 70%),
+    rgba(13, 6, 30, 0.88);
+  font-family: 'DM Sans', sans-serif;
+  color: #fff;
+  animation: cura-listening-in 0.25s ease-out;
+}
+
+.cura-listening__words {
+  min-height: 24px;
+  max-height: 96px;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.cura-listening__words.is-empty {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.cura-listening__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 96px;
+}
+
+.cura-listening__orb {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #22c3e0 0%, #5b6cf0 48%, #9b3df5 100%);
+  box-shadow: 0 0 28px rgba(109, 92, 245, 0.55);
+  cursor: pointer;
+  transition: box-shadow 0.25s ease;
+}
+
+.cura-listening__orb img {
+  position: relative;
+  z-index: 1;
+}
+
+.cura-listening__orb::before,
+.cura-listening__orb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(140, 150, 255, 0.6);
+  opacity: 0;
+}
+
+.cura-listening.is-ready .cura-listening__orb::before,
+.cura-listening.is-ready .cura-listening__orb::after {
+  animation: cura-listening-ring 2.4s ease-out infinite;
+}
+
+.cura-listening.is-ready .cura-listening__orb::after {
+  animation-delay: 1.2s;
+}
+
+.cura-listening.is-talking .cura-listening__orb {
+  box-shadow: 0 0 44px rgba(109, 92, 245, 0.95);
+}
+
+.cura-listening__wave {
+  --loud: 0.45;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 5px;
+  max-width: 120px;
+  height: 64px;
+  overflow: hidden;
+}
+
+.cura-listening__wave--left {
+  flex-direction: row-reverse;
+}
+
+.cura-listening.is-talking .cura-listening__wave {
+  --loud: 1;
+}
+
+.cura-listening__wave i {
+  flex-shrink: 0;
+  width: 4px;
+  height: calc(64px * var(--peak) * var(--loud));
+  min-height: 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #22c3e0, #9b3df5);
+  opacity: 0.35;
+  transform: scaleY(0.3);
+  transition: height 0.25s ease, opacity 0.25s ease;
+}
+
+.cura-listening.is-ready .cura-listening__wave i {
+  opacity: 0.9;
+  animation: cura-listening-bar var(--time) ease-in-out infinite alternate;
+}
+
+.cura-listening__actions {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  align-items: center;
+  gap: 8px;
+}
+
+.cura-listening__actions button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cura-listening__actions .cura-listening__send {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cura-listening__actions .cura-listening__send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cura-listening__actions span,
+.cura-listening__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+@keyframes cura-listening-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes cura-listening-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes cura-listening-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cura-listening,
+  .cura-listening.is-ready .cura-listening__orb::before,
+  .cura-listening.is-ready .cura-listening__orb::after,
+  .cura-listening.is-ready .cura-listening__wave i {
+    animation: none;
+  }
+
+  .cura-listening.is-ready .cura-listening__wave i {
+    transform: scaleY(0.7);
+  }
 }
 
 .cura-page__voice-note {
