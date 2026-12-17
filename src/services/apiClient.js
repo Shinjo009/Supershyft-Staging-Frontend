@@ -49,6 +49,11 @@ export const getErrorMessage = (parsedBody) => {
     return parsedBody.message;
   }
 
+  // CURA sends its reason as { error: { code, message } }.
+  if (typeof parsedBody.error?.message === 'string') {
+    return parsedBody.error.message;
+  }
+
   return 'Request failed. Please try again.';
 };
 

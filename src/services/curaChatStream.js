@@ -319,7 +319,7 @@ export const streamCuraChat = async ({
     let detail = `Chat request failed (${response.status}).`;
     try {
       const parsed = await response.json();
-      detail = parsed?.message || parsed?.detail || detail;
+      detail = parsed?.error?.message || parsed?.message || parsed?.detail || detail;
     } catch {
       // ignore body parse errors
     }

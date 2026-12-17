@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../../services/apiClient';
 import { createReveal, revealSlice } from './curaReveal';
 import { parseCuraReplyMarkdown } from './curaReplyMarkdown';
 import { THINKING_LINES, lineForStage, stageOf } from './curaThinking';
@@ -294,4 +295,10 @@ describe('showing an answer word by word', () => {
     const { sections } = parseCuraReplyMarkdown('Intro sentence.\n\nKey immune signals\n\n- One\n\nTry these two things:\n\n- Two');
     expect(sections.map((item) => item.kind)).toEqual(['paragraph', 'heading', 'bullets', 'paragraph', 'bullets']);
   });
+});
+
+it('shows the reason CURA gives, such as voice input being unavailable', () => {
+  expect(getErrorMessage({ error: { code: 'VOICE_UNAVAILABLE', message: 'Please type your message.' } }))
+    .toBe('Please type your message.');
+  expect(getErrorMessage({})).toBe('Request failed. Please try again.');
 });
