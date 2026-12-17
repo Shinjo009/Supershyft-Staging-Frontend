@@ -1,3 +1,4 @@
+import { createReveal, revealSlice } from './curaReveal';
 import { parseCuraReplyMarkdown } from './curaReplyMarkdown';
 import { stageOf, thinkingLine } from './curaThinking';
 import { NUTRITION_PROMPT, normalizeCuraNutritionReply } from './curaNutritionSummary';
@@ -257,5 +258,41 @@ describe('thinking lines', () => {
   it('falls back safely for a stage it does not know', () => {
     expect(stageOf({ stage: 'SOMETHING_NEW' })).toBe('');
     expect(thinkingLine('')).toBe('Understanding your question');
+  });
+});
+
+describe('showing an answer word by word', () => {
+  it('only cuts between words', () => {
+    expect(revealSlice('Eat more dal', 7)).toBe('Eat');
+    expect(revealSlice('Eat more dal', 99)).toBe('Eat more dal');
+    expect(revealSlice('Eat', 2)).toBe('');
+  });
+
+  it('ends with the whole answer, and stops when the chat is left', async () => {
+    jest.useFakeTimers();
+    const seen = [];
+    const text = 'Dal, fruit and vegetables. '.repeat(60).trim();
+    const reveal = createReveal((shown) => seen.push(shown));
+    reveal.add(text);
+    const done = reveal.done(text);
+    jest.advanceTimersByTime(1000);
+    expect(seen.at(-1).length).toBeGreaterThan(50);
+    expect(seen.at(-1).length).toBeLessThan(text.length);
+    jest.advanceTimersByTime(9000);
+    await done;
+    expect(seen.at(-1)).toBe(text);
+
+    const left = [];
+    const other = createReveal((shown) => left.push(shown));
+    other.add(text);
+    other.stop();
+    jest.advanceTimersByTime(5000);
+    expect(left).toEqual([]);
+    jest.useRealTimers();
+  });
+
+  it('treats a short unmarked line above a list as a heading', () => {
+    const { sections } = parseCuraReplyMarkdown('Intro sentence.\n\nKey immune signals\n\n- One\n\nTry these two things:\n\n- Two');
+    expect(sections.map((item) => item.kind)).toEqual(['paragraph', 'heading', 'bullets', 'paragraph', 'bullets']);
   });
 });

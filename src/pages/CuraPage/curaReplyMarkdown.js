@@ -82,6 +82,10 @@ const parseBullet = (line) => String(line || '').trim().replace(/^[-•*]\s+/, '
 const HEADING = /^#{1,6}\s+(.+?)\s*#*$/;
 const BOLD_HEADING = /^\*\*([^*]{2,80}?):?\*\*:?$/;
 
+const isPlainHeading = (text) => (
+  text.length <= 60 && !text.includes('\n') && !/[.!?:;,]$/.test(text)
+);
+
 /**
  * Headings, bullets and paragraphs in the order CURA wrote them.
  */
@@ -126,6 +130,14 @@ export const parseSections = (text, { streaming = false } = {}) => {
     }
     open = { kind: 'paragraph', text: raw };
     sections.push(open);
+  });
+
+  // CURA sometimes sends a heading as a plain line: a short line with no full stop, right above a list.
+  sections.forEach((section, index) => {
+    if (section.kind === 'paragraph' && sections[index + 1]?.items && isPlainHeading(section.text)) {
+      section.kind = 'heading';
+      section.text = stripMd(section.text);
+    }
   });
 
   return sections.map((section) => {

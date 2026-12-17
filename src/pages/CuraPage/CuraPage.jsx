@@ -40,6 +40,7 @@ import {
 import { fetchHealthExplanationView, transcribeCuraVoice } from '../../services/curaService';
 import { streamCuraChat } from '../../services/curaChatStream';
 import { RISK_BANDS } from './curaRiskBands';
+import { createReveal, prefersReducedMotion } from './curaReveal';
 import { stageOf, thinkingLine } from './curaThinking';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
@@ -537,6 +538,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
+  const readerScrolledRef = useRef(false);
+  const markReaderScrolled = () => {
+    readerScrolledRef.current = true;
+  };
   const conversationIdRef = useRef('');
   const threadOrderRef = useRef(0);
   const chatStreamAbortRef = useRef(null);
@@ -669,7 +674,20 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       return;
     }
     if (isFreeChat || isNutritionChat || isHealthBodyChat) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+      const scroller = chatScrollRef.current;
+      const questions = scroller.querySelectorAll('.cura-page__msg--user');
+      const question = questions[questions.length - 1];
+      if (lastThreadItem?.kind === 'depth' || !question) {
+        scroller.scrollTop = scroller.scrollHeight;
+        return;
+      }
+      if (readerScrolledRef.current) {
+        return;
+      }
+      // Follow a growing answer only until its question reaches the top, so it can be read from the start.
+      const questionTop = question.getBoundingClientRect().top
+        - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
+      scroller.scrollTop = Math.min(scroller.scrollHeight, questionTop);
       return;
     }
     chatScrollRef.current.scrollTop = 0;
@@ -683,6 +701,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     genderKey,
     freeChatMessages,
     healthDepthMessages,
+    lastThreadItem,
   ]);
 
   const handleAttachFiles = () => {
@@ -719,6 +738,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     const contextRef = isHealthBodyChat && useHealthArea && healthExplanationView
       ? buildHealthAreaContextRef(lastHealthDepth?.areaId)
       : null;
+    readerScrolledRef.current = false;
     setFreeChatMessages((prev) => [
       ...prev.filter((item) => !replaceIds.includes(item.id)),
       { id: userId, order: userOrder, role: 'user', text },
@@ -764,6 +784,11 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       )));
     };
 
+    const reveal = prefersReducedMotion()
+      ? null
+      : createReveal((shownText) => paintBotReply({ text: shownText, streaming: true }));
+    abortController.signal.addEventListener('abort', () => reveal?.stop());
+
     (async () => {
       try {
         const result = await streamCuraChat({
@@ -777,7 +802,10 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
             if (conversationId) {
               conversationIdRef.current = conversationId;
             }
-            // Paint tokens as they arrive so markdown formats like the Figma reply card.
+            if (reveal && streamedText) {
+              reveal.add(streamedText);
+              return;
+            }
             paintBotReply({
               text: streamedText || '',
               suggestions,
@@ -791,6 +819,11 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
           conversationIdRef.current = result.conversationId;
         }
 
+        await reveal?.done(result?.text || '');
+        if (abortController.signal.aborted) {
+          return;
+        }
+
         paintBotReply({
           text: result?.text || 'I could not generate a response right now.',
           suggestions: Array.isArray(result?.suggestions) ? result.suggestions : [],
@@ -801,6 +834,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
         if (error?.name === 'AbortError') {
           return;
         }
+        reveal?.stop();
         console.warn('Cura chat stream failed', error);
         paintBotReply({
           text: error?.message || 'Something went wrong while contacting Cura. Please try again.',
@@ -1141,7 +1175,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       </header>
 
       {isBloodChat ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
+        <div className="cura-page__chat" ref={chatScrollRef} onWheel={markReaderScrolled} onTouchMove={markReaderScrolled}>
           <div className="cura-page__chat-thread">
             <div className="cura-page__msg cura-page__msg--user">
               <p>{USER_PROMPT_BY_TOPIC['blood-report']}</p>
@@ -1198,7 +1232,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       ) : null}
 
       {isBioAiChat ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
+        <div className="cura-page__chat" ref={chatScrollRef} onWheel={markReaderScrolled} onTouchMove={markReaderScrolled}>
           <div className="cura-page__chat-thread">
             <div className="cura-page__msg cura-page__msg--user">
               <p>{USER_PROMPT_BY_TOPIC['bio-ai']}</p>
@@ -1278,7 +1312,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       ) : null}
 
       {isHealthBodyChat ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
+        <div className="cura-page__chat" ref={chatScrollRef} onWheel={markReaderScrolled} onTouchMove={markReaderScrolled}>
           <div className="cura-page__chat-thread cura-page__chat-thread--health">
             <div className="cura-page__msg cura-page__msg--user">
               <p>{healthBody.userPrompt}</p>
@@ -1636,7 +1670,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
       ) : null}
 
       {isNutritionChat || isFreeChat ? (
-        <div className="cura-page__chat" ref={chatScrollRef}>
+        <div className="cura-page__chat" ref={chatScrollRef} onWheel={markReaderScrolled} onTouchMove={markReaderScrolled}>
           <div className="cura-page__chat-thread cura-page__chat-thread--nutrition">
             {(() => {
               const lastAssistantId = [...freeChatMessages]

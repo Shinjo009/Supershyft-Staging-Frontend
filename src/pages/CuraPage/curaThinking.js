@@ -23,7 +23,7 @@ const STAGE_LINES = {
     'Putting it in simple words',
     'Writing your answer',
   ],
-  CHECKING_SAFETY: ['Checking the answer is safe and clear'],
+  CHECKING_SAFETY: ['Adding the finishing touches', 'Almost ready'],
   COMPOSING_RESPONSE: ['Getting your answer ready'],
 };
 
