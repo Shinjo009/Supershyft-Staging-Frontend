@@ -9,6 +9,8 @@ const LANGUAGES = {
   ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', ur: 'ur-IN',
 };
 const PROBE_MS = 400;
+const START_MS = 4000;
+const STOP_MS = 1500;
 
 const MESSAGES = {
   unsupported: "Voice input isn't available here. Use the mic on your keyboard, or type your question.",
@@ -57,17 +59,13 @@ const canRunOnDevice = async (Recognition, lang) => {
       Recognition.available(options),
       new Promise((resolve) => { setTimeout(() => resolve('slow'), PROBE_MS); }),
     ]);
-    if (status === 'downloadable') {
-      // Ready for next time, without making this person wait for a download.
-      Promise.resolve(Recognition.install?.(options)).catch(() => {});
-    }
     return status === 'available';
   } catch {
     return false;
   }
 };
 
-const startNative = async (bridge, lang, { onText, onError, onEnd }) => {
+const startNative = async (bridge, lang, { onText, onError, onEnd, onReady }) => {
   const ready = await bridge.available().catch(() => null);
   if (!ready?.onDevice) {
     onError('unsupported');
@@ -97,6 +95,7 @@ const startNative = async (bridge, lang, { onText, onError, onEnd }) => {
   window.addEventListener('message', onMessage);
   window.__curaSpeech = handlers;
   await bridge.start(lang);
+  onReady();
   return {
     stop: () => bridge.stop?.().catch(() => {}),
     release: () => {
@@ -107,35 +106,113 @@ const startNative = async (bridge, lang, { onText, onError, onEnd }) => {
   };
 };
 
-const startBrowser = async (Recognition, lang, { onText, onError, onEnd, onNotice }) => {
+// Trouble with the browser's speech service, not with the person. Worth one quiet second try.
+const RETRY = new Set(['aborted', 'network', 'language-not-supported', 'service-not-allowed', 'no-start']);
+
+const startBrowser = async (Recognition, lang, { onText, onError, onEnd, onNotice, onReady }) => {
   const onDevice = await canRunOnDevice(Recognition, lang);
-  const recognition = new Recognition();
-  if (onDevice) {
-    recognition.processLocally = true;
-  } else {
-    onNotice(BROWSER_SPEECH_NOTICE);
-  }
-  recognition.lang = lang;
-  recognition.interimResults = true;
-  // Android repeats earlier words in this mode, so there it stops at a pause like the keyboard mic.
-  recognition.continuous = !/android/i.test(navigator.userAgent);
-  recognition.onresult = (event) => onText(heardText(event.results));
-  recognition.onerror = (event) => {
-    if (event.error !== 'aborted') {
-      onError(event.error);
-    }
+  let recognition = null;
+  let timer = null;
+  let running = false;
+  let heardAny = false;
+  let closed = false;
+  let retried = false;
+
+  const close = () => {
+    closed = true;
+    clearTimeout(timer);
   };
-  recognition.onend = onEnd;
-  recognition.start();
-  return { stop: () => recognition.stop(), release: () => recognition.abort() };
+
+  const listen = (useDevice) => {
+    const current = new Recognition();
+    recognition = current;
+    running = false;
+    // A replaced attempt may still send events. Only the current one counts.
+    const live = () => !closed && recognition === current;
+
+    const fail = (code) => {
+      if (!live()) {
+        return;
+      }
+      if (!retried && !heardAny && RETRY.has(code)) {
+        retried = true;
+        clearTimeout(timer);
+        listen(false);
+        try { current.abort(); } catch { /* it never started */ }
+        return;
+      }
+      close();
+      onError(code);
+    };
+
+    if (useDevice) {
+      current.processLocally = true;
+    } else {
+      onNotice(BROWSER_SPEECH_NOTICE);
+    }
+    current.lang = lang;
+    current.interimResults = true;
+    // Android repeats earlier words in this mode, so there it stops at a pause like the keyboard mic.
+    current.continuous = !/android/i.test(navigator.userAgent);
+    current.onstart = () => {
+      if (live()) {
+        clearTimeout(timer);
+        running = true;
+        onReady();
+      }
+    };
+    current.onresult = (event) => {
+      if (live()) {
+        heardAny = true;
+        onText(heardText(event.results));
+      }
+    };
+    current.onerror = (event) => fail(event.error || 'error');
+    current.onend = () => {
+      if (live()) {
+        close();
+        onEnd();
+      }
+    };
+    timer = setTimeout(() => fail('no-start'), START_MS);
+    current.start();
+  };
+
+  listen(onDevice);
+  return {
+    stop: () => {
+      if (closed) {
+        return;
+      }
+      // Chrome never reports the end of a session that was stopped before it began.
+      clearTimeout(timer);
+      const finish = () => {
+        if (!closed) {
+          close();
+          onEnd();
+        }
+      };
+      if (!running) {
+        finish();
+        return;
+      }
+      recognition.stop();
+      timer = setTimeout(finish, STOP_MS);
+    },
+    release: () => {
+      close();
+      try { recognition.abort(); } catch { /* it never started */ }
+    },
+  };
 };
 
 /** Starts listening. `stop` keeps the last words. `cancel` ends at once and ignores anything later. */
-export const startDictation = ({ onText, onError, onEnd, onNotice }) => {
+export const startDictation = ({
+  onText, onError, onEnd, onNotice, onReady = () => {},
+}) => {
   const lang = speechLanguage(navigator.language);
   let session = null;
   let over = false;
-  let stopAsked = false;
 
   const finish = (code) => {
     if (over) {
@@ -144,6 +221,8 @@ export const startDictation = ({ onText, onError, onEnd, onNotice }) => {
     over = true;
     session?.release();
     if (code) {
+      // The reason only, never what was said.
+      console.warn('Cura dictation stopped:', code);
       onError(speechErrorMessage(code));
     }
     onEnd();
@@ -151,6 +230,7 @@ export const startDictation = ({ onText, onError, onEnd, onNotice }) => {
   const handlers = {
     onText: (text) => !over && text && onText(text),
     onNotice: (text) => !over && onNotice(text),
+    onReady: () => !over && onReady(),
     onError: (code) => finish(code || 'error'),
     onEnd: () => finish(''),
   };
@@ -171,15 +251,16 @@ export const startDictation = ({ onText, onError, onEnd, onNotice }) => {
     session = started;
     if (over) {
       started?.release();
-    } else if (stopAsked) {
-      started?.stop();
     }
   }).catch(() => finish('error'));
 
   return {
     stop: () => {
-      stopAsked = true;
-      session?.stop();
+      if (session) {
+        session.stop();
+      } else {
+        finish('');
+      }
     },
     cancel: () => {
       over = true;

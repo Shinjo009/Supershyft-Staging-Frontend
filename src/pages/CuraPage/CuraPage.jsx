@@ -542,7 +542,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   const [disclaimerOpen, setDisclaimerOpen] = useState(() => !hasSeenCuraDisclaimer());
   const [isChatStreaming, setIsChatStreaming] = useState(false);
   const [disclaimerExpanded, setDisclaimerExpanded] = useState(false);
-  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | recording
+  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | starting | recording
   const [voiceNote, setVoiceNote] = useState('');
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -911,7 +911,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
   };
 
   const handleVoiceInput = () => {
-    if (disclaimerOpen || isChatStreaming) {
+    if (disclaimerOpen) {
       return;
     }
     if (dictationRef.current) {
@@ -921,8 +921,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
     // The words go after anything already typed. The person reads them and presses send.
     const typed = draft;
     setVoiceNote('');
-    setVoiceStatus('recording');
+    setVoiceStatus('starting');
     dictationRef.current = startDictation({
+      onReady: () => setVoiceStatus('recording'),
       onText: (heard) => setDraft(joinDraft(typed, heard)),
       onNotice: setVoiceNote,
       onError: setVoiceNote,
@@ -1071,9 +1072,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               'cura-page__header-mic',
               voiceStatus === 'recording' ? 'cura-page__header-mic--recording' : '',
             ].filter(Boolean).join(' ')}
-            aria-label={voiceStatus === 'recording' ? 'Stop listening' : 'Voice input'}
-            aria-pressed={voiceStatus === 'recording'}
-            disabled={disclaimerOpen || isChatStreaming}
+            aria-label={voiceStatus === 'idle' ? 'Voice input' : 'Stop listening'}
+            aria-pressed={voiceStatus !== 'idle'}
+            disabled={disclaimerOpen}
             onClick={handleVoiceInput}
           >
             <img src={micSrc} alt="" width={18} height={18} />
@@ -1723,8 +1724,8 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               endDictation();
               setDraft(event.target.value);
             }}
-            placeholder={voiceStatus === 'recording'
-              ? 'Listening…'
+            placeholder={voiceStatus !== 'idle'
+              ? (voiceStatus === 'recording' ? 'Listening…' : 'Starting the mic…')
               : !isChat || isHealthBodyChat
                 ? 'Ask CURA about your health…'
                 : 'Ask about your health…'
@@ -1734,7 +1735,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
                 ? 'Ask CURA about your health'
                 : 'Ask about your health'
             }
-            disabled={disclaimerOpen || isChatStreaming}
+            disabled={disclaimerOpen}
           />
           <button
             type="button"
@@ -1742,9 +1743,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, onBack, on
               'cura-page__mic',
               voiceStatus === 'recording' ? 'cura-page__mic--recording' : '',
             ].filter(Boolean).join(' ')}
-            aria-label={voiceStatus === 'recording' ? 'Stop listening' : 'Voice input'}
-            aria-pressed={voiceStatus === 'recording'}
-            disabled={disclaimerOpen || isChatStreaming}
+            aria-label={voiceStatus === 'idle' ? 'Voice input' : 'Stop listening'}
+            aria-pressed={voiceStatus !== 'idle'}
+            disabled={disclaimerOpen}
             onClick={handleVoiceInput}
           >
             <img src={micSrc} alt="" width={16} height={16} />

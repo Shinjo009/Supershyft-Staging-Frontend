@@ -344,6 +344,7 @@ describe('dictation', () => {
     last.onresult(heard('what is my', 'LDL'));
     expect(calls.text).toEqual(['what is my', 'what is my L D L', 'what is my LDL']);
     expect(calls.notice).toEqual([BROWSER_SPEECH_NOTICE]);
+    last.onstart();
     session.stop();
     expect(calls.end).toBe(1);
     expect(calls.error).toEqual([]);
@@ -370,6 +371,41 @@ describe('dictation', () => {
     const missing = listen();
     await settle();
     expect(missing.calls.error[0]).toMatch(/mic on your keyboard/i);
+  });
+
+  it('can always be started again, even when stopped before the browser was ready', async () => {
+    const first = listen();
+    first.session.stop();
+    expect(first.calls.end).toBe(1);
+    await settle();
+    const second = listen();
+    await settle();
+    last.stop = jest.fn(); // Chrome sends no end event here
+    second.session.stop();
+    expect(second.calls.end).toBe(1);
+    const third = listen();
+    await settle();
+    last.onstart();
+    last.onresult(heard('third question'));
+    expect(third.calls.text).toEqual(['third question']);
+  });
+
+  it('tries once more by itself when the browser speech service fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { calls } = listen();
+    await settle();
+    const firstTry = last;
+    firstTry.onerror({ error: 'network' });
+    firstTry.onend();
+    expect(last).not.toBe(firstTry);
+    expect(calls.error).toEqual([]);
+    last.onstart();
+    last.onresult(heard('hello'));
+    expect(calls.text).toEqual(['hello']);
+    last.onerror({ error: 'network' });
+    expect(calls.error[0]).toMatch(/couldn't connect/);
+    expect(calls.end).toBe(1);
+    warn.mockRestore();
   });
 
   it('uses the SuperShyft app on the device when it offers speech', async () => {
