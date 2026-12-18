@@ -8,7 +8,6 @@ import { findPackagesForConcern } from '../../utils/packageRecommendationEngine'
 const Icon = ({ name, size = 20 }) => {
   const paths = {
     test: <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" />,
-    example: <path d="M4 5h16v11H10l-5 4v-4H4z" />,
     sleep: <path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z" />,
     energy: <path d="M13 3L5 14h6l-1 7 8-11h-6z" />,
     food: <path d="M12 8c-2-2-7-1.5-7 4 0 4.5 3 8 5 8 1 0 1.2-.5 2-.5s1 .5 2 .5c2 0 5-3.5 5-8 0-5.5-5-6-7-4zM12 8c0-2 1-4 3-5" />,
@@ -72,13 +71,6 @@ export const CuraNewUserHome = ({ content, onStep, disabled = false }) => (
         </button>
       ))}
     </div>
-    <Door
-      icon="example"
-      tone="cyan"
-      title={content.example.title}
-      text={content.example.description}
-      onClick={() => onStep({ name: 'example' })}
-    />
   </fieldset>
 );
 
@@ -223,27 +215,5 @@ export const CuraNewUserStep = ({
     );
   }
 
-  const { example } = content;
-  return (
-    <>
-      <h2 className="cura-new__title">{example.heading}</h2>
-      <section className="cura-new__card">
-        <span className="cura-new__badge">{example.badge}</span>
-        <div className="cura-new__marker">
-          <span>{example.report_label}</span>
-          <strong>{example.marker_name}</strong>
-        </div>
-        {example.parts.map((part) => (
-          <div key={part.title} className="cura-new__part">
-            <h3>{part.title}</h3>
-            <p>{part.text}</p>
-          </div>
-        ))}
-      </section>
-      <button type="button" className="cura-new__main" onClick={() => onStep({ name: 'find' })}>
-        {example.test_label}
-      </button>
-      <button type="button" className="cura-new__quiet" onClick={onStartOver}>{example.goal_label}</button>
-    </>
-  );
+  return null;
 };
