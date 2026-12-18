@@ -350,6 +350,7 @@ function App() {
   const [pendingCustomPackagePayload, setPendingCustomPackagePayload] = useState(null);
   const [isSignupNewUserFlow, setIsSignupNewUserFlow] = useState(false);
   const [selectedPackageCard, setSelectedPackageCard] = useState(null);
+  const [packageDetailsReturnPage, setPackageDetailsReturnPage] = useState(null);
   const [bloodMarkerDetailFromHome, setBloodMarkerDetailFromHome] = useState(null);
   const [bloodMarkersInitialFilter, setBloodMarkersInitialFilter] = useState(null);
   const [bloodMarkersReturnPage, setBloodMarkersReturnPage] = useState('home');
@@ -2359,6 +2360,7 @@ function App() {
           }}
           onOpenPackageDetails={(pkg) => {
             setSelectedPackageCard(pkg || null);
+            setPackageDetailsReturnPage(null);
             console.log('Navigate to Package Details');
             setCurrentPage('package-details');
           }}
@@ -2433,8 +2435,9 @@ function App() {
           packageId={selectedPackageCard?.apiData?.diagnostic_package_id || selectedPackageCard?.id || null}
           packageCard={selectedPackageCard}
           onBack={() => {
-            console.log('Back to Packages');
-            setCurrentPage('packages');
+            // A package opened from a CURA answer goes back to that chat.
+            setCurrentPage(packageDetailsReturnPage || 'packages');
+            setPackageDetailsReturnPage(null);
           }}
         />
       )}
@@ -2735,6 +2738,16 @@ function App() {
           onOpenPackages={(pick) => {
             setPackagesPick(pick || null);
             setCurrentPage('packages');
+          }}
+          onOpenPackageDetails={(pkg) => {
+            const packageId = Number(pkg.id) || pkg.id;
+            setSelectedPackageCard({
+              id: packageId,
+              title: pkg.name,
+              apiData: { diagnostic_package_id: packageId, package_name: pkg.name },
+            });
+            setPackageDetailsReturnPage('cura');
+            setCurrentPage('package-details');
           }}
         />
       )}

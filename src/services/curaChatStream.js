@@ -47,6 +47,26 @@ const pickSuggestions = (payload) => {
   return null;
 };
 
+// Packages from SuperShyft's package list, sent with the finished answer.
+const pickPackages = (payload) => {
+  const candidates = [payload?.meta?.packages, payload?.data?.meta?.packages, payload?.packages];
+  const list = candidates.find((item) => Array.isArray(item));
+  if (!list) {
+    return null;
+  }
+  return list
+    .filter((item) => item && item.id != null && String(item.name || '').trim())
+    .map((item) => ({
+      id: String(item.id),
+      name: String(item.name).trim(),
+      price: typeof item.price === 'number' ? item.price : null,
+      originalPrice: typeof item.original_price === 'number' ? item.original_price : null,
+      matchedTests: Array.isArray(item.matched_tests) ? item.matched_tests.map(String) : [],
+      testCount: Number(item.test_count) || 0,
+      mostPopular: Boolean(item.most_popular),
+    }));
+};
+
 const extractConversationId = (payload) => {
   if (!payload || typeof payload !== 'object') {
     return '';
@@ -216,6 +236,10 @@ const applyPayload = (payload, state) => {
     next.conversationId = conversationId;
   }
 
+  const packages = pickPackages(payload);
+  if (packages) {
+    next.packages = packages;
+  }
   const suggestions = pickSuggestions(payload);
   if (suggestions) {
     next.suggestions = suggestions;
@@ -343,6 +367,7 @@ export const streamCuraChat = async ({
       conversationId: state.conversationId,
       text: state.text,
       suggestions: state.suggestions,
+      packages: state.packages || [],
       stage: state.stage,
       done: forceDone || state.done,
     });
@@ -362,6 +387,7 @@ export const streamCuraChat = async ({
       conversationId: state.conversationId,
       text: state.text,
       suggestions: state.suggestions,
+      packages: state.packages || [],
     };
   }
 
@@ -448,5 +474,6 @@ export const streamCuraChat = async ({
     conversationId: state.conversationId,
     text: state.text,
     suggestions: state.suggestions,
+    packages: state.packages || [],
   };
 };

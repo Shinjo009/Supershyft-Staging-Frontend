@@ -49,6 +49,7 @@ import {
 } from './curaThinking';
 import { buildHealthAreaContextRef, mergeHealthThread } from './curaHealthThread';
 import CuraOrb from './CuraOrb';
+import { fetchCuraConversation } from '../../services/curaService';
 
 const CURA_DISCLAIMER_STORAGE_KEY = 'ss_cura_disclaimer_seen';
 
@@ -143,7 +144,45 @@ const ReplySections = ({ sections }) => sections.map((section, index) => {
   );
 });
 
-const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) => {
+const formatRupees = (value) => (
+  typeof value === 'number' ? `₹${Math.round(value).toLocaleString('en-IN')}` : ''
+);
+
+// Packages from SuperShyft's package list. Tapping one opens its details page.
+const CuraPackageCards = ({ packages, onOpen }) => (
+  <ul className="cura-page__packages" aria-label="Packages">
+    {packages.map((pkg) => {
+      const shown = pkg.matchedTests.slice(0, 3);
+      const more = pkg.testCount - shown.length;
+      const tests = shown.length
+        ? `${shown.join(', ')}${more > 0 ? ` + ${more} more` : ''}`
+        : (pkg.testCount ? `${pkg.testCount} tests` : '');
+      return (
+        <li key={pkg.id}>
+          <button type="button" className="cura-page__package" onClick={() => onOpen?.(pkg)}>
+            <span className="cura-page__package-top">
+              <span className="cura-page__package-name">{pkg.name}</span>
+              {pkg.mostPopular ? <span className="cura-page__package-badge">Most popular</span> : null}
+            </span>
+            {tests ? <span className="cura-page__package-tests">{tests}</span> : null}
+            <span className="cura-page__package-bottom">
+              <span className="cura-page__package-price">
+                {formatRupees(pkg.price)}
+                {pkg.originalPrice ? <s>{formatRupees(pkg.originalPrice)}</s> : null}
+              </span>
+              <span className="cura-page__package-view">
+                View
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </span>
+            </span>
+          </button>
+        </li>
+      );
+    })}
+  </ul>
+);
+
+const CuraBotReply = ({ reply, onSuggestion, onRetry, onOpenPackage, showSuggestions = true }) => {
   const normalized = normalizeCuraNutritionReply(reply || {});
   const suggestions = showSuggestions
     && !normalized.streaming
@@ -234,6 +273,10 @@ const CuraBotReply = ({ reply, onSuggestion, onRetry, showSuggestions = true }) 
           )}
         </div>
       </div>
+
+      {!reply?.streaming && Array.isArray(reply?.packages) && reply.packages.length > 0 ? (
+        <CuraPackageCards packages={reply.packages} onOpen={onOpenPackage} />
+      ) : null}
 
       {onRetry ? (
         <button type="button" className="cura-page__health-retry" onClick={onRetry}>
@@ -528,7 +571,13 @@ const RiskChip = ({ card }) => (
   </div>
 );
 
-const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading = false, onBack, onSeeMarkers, onOpenPackages }) => {
+// The chat to show again after someone opens a package from it and comes back.
+let resumeConversationId = '';
+
+const CuraPage = ({
+  userName = '', userGender = '', meProfile = null, meLoading = false, onBack, onSeeMarkers, onOpenPackages,
+  onOpenPackageDetails,
+}) => {
   const [draft, setDraft] = useState('');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeTopicId, setActiveTopicId] = useState(null);
@@ -577,6 +626,9 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
     || 'How can I help you understand your health better?',
   ).trim();
   const heroSupporting = String(homeCopy?.supporting || '').trim();
+  const lastConversation = homeCopy?.last_conversation?.id && String(homeCopy.last_conversation.title || '').trim()
+    ? homeCopy.last_conversation
+    : null;
   // Only when CURA is sure there are no reports. "unknown" keeps the usual home.
   const newUser = homeCopy?.screen === 'new_user' && homeCopy.new_user ? homeCopy.new_user : null;
   const [newUserSteps, setNewUserSteps] = useState([]);
@@ -732,6 +784,72 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
     return threadOrderRef.current;
   };
 
+  // Reopens a saved chat, for "pick up where we left off" and after viewing a package.
+  const openConversation = async (conversationId) => {
+    if (!conversationId) {
+      return;
+    }
+    setActiveTopicId('free-chat');
+    conversationIdRef.current = conversationId;
+    const waitingId = `bot-${Date.now()}`;
+    setFreeChatMessages([{
+      id: waitingId,
+      order: nextThreadOrder(),
+      role: 'assistant',
+      reply: { type: 'text', text: '', suggestions: [], streaming: true },
+    }]);
+    try {
+      const detail = await fetchCuraConversation(conversationId);
+      const rows = (Array.isArray(detail?.messages) ? detail.messages : [])
+        .filter((row) => row && (row.role === 'user' || row.role === 'assistant') && String(row.content || '').trim());
+      if (conversationIdRef.current !== conversationId) {
+        return;
+      }
+      setFreeChatMessages(rows.map((row) => (row.role === 'user'
+        ? { id: `saved-${row.id}`, order: nextThreadOrder(), role: 'user', text: row.content }
+        : {
+          id: `saved-${row.id}`,
+          order: nextThreadOrder(),
+          role: 'assistant',
+          reply: { type: 'text', text: row.content, suggestions: [], streaming: false },
+        })));
+    } catch (error) {
+      console.warn('Cura could not open the saved chat', error);
+      conversationIdRef.current = '';
+      setFreeChatMessages([{
+        id: waitingId,
+        order: nextThreadOrder(),
+        role: 'assistant',
+        reply: {
+          type: 'text',
+          text: "I couldn't open your last chat right now. You can ask me again here.",
+          suggestions: [],
+          streaming: false,
+        },
+      }]);
+    }
+  };
+
+  const openPackageFromChat = (pkg) => {
+    if (!pkg?.id || !onOpenPackageDetails) {
+      onOpenPackages?.();
+      return;
+    }
+    resumeConversationId = conversationIdRef.current || '';
+    onOpenPackageDetails(pkg);
+  };
+
+  useEffect(() => {
+    // Back from a package opened in this chat: show the same chat again.
+    const resumeId = resumeConversationId;
+    resumeConversationId = '';
+    if (resumeId) {
+      openConversation(resumeId);
+    }
+    // Runs once, when CURA opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const sendFreeChatMessage = (
     rawText,
     { useHealthArea = true, topicId = activeTopicId, replaceIds = [] } = {},
@@ -784,7 +902,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
     const existingConversationId = conversationIdRef.current;
 
     const paintBotReply = ({
-      text: replyText, suggestions, streaming, stage = '', failed = false,
+      text: replyText, suggestions, streaming, stage = '', failed = false, packages = [],
     }) => {
       setFreeChatMessages((prev) => prev.map((item) => (
         item.id === botId
@@ -795,6 +913,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
               type: 'text',
               text: replyText || '',
               suggestions: Array.isArray(suggestions) ? suggestions : [],
+              packages: Array.isArray(packages) ? packages : [],
               streaming: Boolean(streaming),
               stage,
             },
@@ -846,6 +965,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
         paintBotReply({
           text: result?.text || 'I could not generate a response right now.',
           suggestions: Array.isArray(result?.suggestions) ? result.suggestions : [],
+          packages: Array.isArray(result?.packages) ? result.packages : [],
           streaming: false,
           failed: !result?.text,
         });
@@ -1433,6 +1553,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
                     key={entry.id}
                     reply={entry.reply}
                     onSuggestion={sendFreeChatMessage}
+                    onOpenPackage={openPackageFromChat}
                     showSuggestions={isLastInThread}
                     onRetry={isLastInThread && entry.retry
                       ? () => sendFreeChatMessage(entry.retry.text, entry.retry)
@@ -1656,6 +1777,7 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
                     key={message.id}
                     reply={message.reply}
                     onSuggestion={sendFreeChatMessage}
+                    onOpenPackage={openPackageFromChat}
                     showSuggestions={message.id === lastAssistantId}
                     onRetry={message.id === lastAssistantId && message.retry
                       ? () => sendFreeChatMessage(message.retry.text, message.retry)
@@ -1687,6 +1809,21 @@ const CuraPage = ({ userName = '', userGender = '', meProfile = null, meLoading 
             </div>
             <CuraOrb />
           </div>
+
+          {lastConversation && !meLoading && voiceStatus === 'idle' ? (
+            <button
+              type="button"
+              className="cura-page__continue"
+              disabled={disclaimerOpen}
+              onClick={() => openConversation(lastConversation.id)}
+            >
+              <span className="cura-page__continue-copy">
+                <span className="cura-page__continue-label">Continue your last chat</span>
+                <span className="cura-page__continue-title">{lastConversation.title}</span>
+              </span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+          ) : null}
 
           {!newUser && !meLoading && starterPrompts.length > 0 ? (
             <div className="cura-page__suggestions cura-page__suggestions--home">

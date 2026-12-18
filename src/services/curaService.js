@@ -26,3 +26,16 @@ export const fetchHealthExplanationView = async () => {
   });
   return response?.data || response;
 };
+
+/**
+ * One saved chat, to reopen it from "Let's pick up where we left off".
+ * GET https://api-cura.supershyft.com/api/conversations/{id}
+ */
+export const fetchCuraConversation = async (conversationId) => {
+  const response = await authorizedRequest(`/api/conversations/${encodeURIComponent(conversationId)}`, {
+    method: 'GET',
+    baseUrl: CURA_API_BASE_URL,
+    missingAuthMessage: 'You are not logged in. Please login again to open Cura.',
+  });
+  return response?.data || response;
+};
