@@ -175,7 +175,25 @@ const extractCategoriesFromAssessmentStatus = (payload) => {
     return payload.data.categories;
   }
 
+  // GET /assessments/{id}/status now returns `{ data: [categories...], meta: { is_sample_collected } }`.
+  if (Array.isArray(payload.data)) {
+    return payload.data;
+  }
+
   return [];
+};
+
+/**
+ * Read `meta.is_sample_collected` from GET /assessments/{id}/status.
+ * `true` / `false` for blood engagements; `null` when the engagement has no blood test
+ * or the flag is missing.
+ */
+export const readAssessmentStatusSampleCollected = (statusPayload) => {
+  const value = statusPayload?.meta?.is_sample_collected;
+  if (value === true || value === false) {
+    return value;
+  }
+  return null;
 };
 
 export {
@@ -523,13 +541,17 @@ export const listMyAssessments = async (page = 1, limit = 50) => {
   return raw?.data ?? raw;
 };
 
-export const getAssessmentStatus = (assessmentInstanceId, { categoryOf = 'supershyft' } = {}) => {
+export const getAssessmentStatus = async (assessmentInstanceId, { categoryOf = 'supershyft' } = {}) => {
   const id = Number(assessmentInstanceId);
   if (!Number.isFinite(id) || id <= 0) {
-    return Promise.reject(new Error('Invalid assessment instance id.'));
+    throw new Error('Invalid assessment instance id.');
   }
   const categoryOfValue = String(categoryOf || 'supershyft').trim() || 'supershyft';
-  return authorizedGet(`/assessments/${id}/status`, { category_of: categoryOfValue });
+  // Keep the full envelope so callers can read `meta.is_sample_collected`.
+  return authorizedRequest(`/assessments/${id}/status`, {
+    method: 'GET',
+    query: { category_of: categoryOfValue },
+  });
 };
 
 const VALID_QUESTION_FILTERS = new Set(['all', 'answered', 'unanswered']);
@@ -1321,7 +1343,10 @@ const normalizeQuestionnaireCategoriesFromStatus = (statusPayload, fallbackAsses
   );
 };
 
-/** True when every questionnaire category is finalized on GET /assessments/{id}/status. */
+/**
+ * True when every non-vitals questionnaire category is finalized on GET /assessments/{id}/status.
+ * Incomplete/missing vitals is ignored — vitals are collected separately from the health assessment.
+ */
 const isQuestionnaireFinalizedFromStatusApi = async (assessmentInstanceId) => {
   const id = Number(assessmentInstanceId);
   if (!Number.isFinite(id) || id <= 0) {
@@ -1331,10 +1356,11 @@ const isQuestionnaireFinalizedFromStatusApi = async (assessmentInstanceId) => {
   try {
     const statusPayload = await getAssessmentStatus(id, { categoryOf: 'supershyft' });
     const questionnaireCategories = normalizeQuestionnaireCategoriesFromStatus(statusPayload, id);
-    if (questionnaireCategories.length === 0) {
+    const requiredCategories = questionnaireCategories.filter((category) => category.routeId !== 'vitals');
+    if (requiredCategories.length === 0) {
       return false;
     }
-    return questionnaireCategories.every((category) => isCategoryStatusFinalized(category.status));
+    return requiredCategories.every((category) => isCategoryStatusFinalized(category.status));
   } catch {
     return false;
   }
@@ -1523,8 +1549,37 @@ async function fetchHasSubmittedHealthQuestionnaireUncached(options = {}) {
 }
 
 /**
+ * GET /assessments/{id}/status `meta.is_sample_collected` for the current Basic/Pro cycle.
+ * `true` collected, `false` not collected, `null` no blood / unknown.
+ */
+export const fetchAssessmentSampleCollectedFlag = async ({
+  engagementId = null,
+} = {}) => {
+  const scopedEngagementId = Number(engagementId || 0);
+  const assessmentsPayload = await listMyAssessments(1, 50);
+  const assessments = extractAssessmentsFromListPayload(assessmentsPayload);
+  const assessmentInstanceId = resolveBasicProAssessmentIdForSubmitCheck(
+    assessments,
+    scopedEngagementId,
+  );
+
+  if (assessmentInstanceId <= 0) {
+    return null;
+  }
+
+  try {
+    const statusPayload = await getAssessmentStatus(assessmentInstanceId, {
+      categoryOf: 'supershyft',
+    });
+    return readAssessmentStatusSampleCollected(statusPayload);
+  } catch {
+    return null;
+  }
+};
+
+/**
  * True when the user has finalized the health questionnaire:
- * GET /assessments/{latest_pro_id}/status?category_of=supershyft shows every category complete.
+ * GET /assessments/{latest_pro_id}/status?category_of=supershyft shows every non-vitals category complete.
  */
 export const hasSubmittedHealthQuestionnaire = async (options = {}) => {
   const { forceRefresh = false, engagementId = null } = options;

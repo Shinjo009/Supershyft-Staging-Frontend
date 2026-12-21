@@ -35,6 +35,7 @@ import {
   invalidateFamilyHistoryQuestionnaireDraftCache,
   invalidateHealthQuestionnaireSubmittedCache,
   hasSubmittedHealthQuestionnaire,
+  fetchAssessmentSampleCollectedFlag,
   hasIncompleteNonVitalsQuestionnaireSection,
   peekHealthQuestionnaireSubmittedCache,
   peekHealthQuestionnaireSubmittedForEngagement,
@@ -723,6 +724,9 @@ const HomePage = ({
   const [b2cSlotEnded, setB2cSlotEnded] = useState(() => Boolean(forceSlotPassedPreview));
   /** POST /assessments/.../submit finalized — hide edit / complete questionnaire CTAs (B2B + B2C). */
   const [isQuestionnaireSubmitted, setIsQuestionnaireSubmitted] = useState(false);
+  /** GET /assessments/{id}/status meta.is_sample_collected: true | false | null (no blood / unknown). */
+  const [assessmentSampleCollected, setAssessmentSampleCollected] = useState(null);
+  const [assessmentSampleStatusReady, setAssessmentSampleStatusReady] = useState(false);
   /** When camp B2B no-data UI needs nutrition-log draft check; false until that request finishes (avoids camp → analyzing flicker). */
   const [isB2bCampNoDataGateResolved, setIsB2bCampNoDataGateResolved] = useState(true);
   const [hasStableOverviewData, setHasStableOverviewData] = useState(() => hasRenderableOverviewData(preloadedData));
@@ -933,11 +937,12 @@ const HomePage = ({
     if (!showJourneyScreens || upcomingSlotStatus !== 'ready') {
       return;
     }
-    if (!isB2bCampNoDataGateResolved) {
+    if (!isB2bCampNoDataGateResolved || !assessmentSampleStatusReady) {
       return;
     }
 
-    const isSampleCollected = Boolean(slotNorm.isSampleCollected);
+    // Collected only from official flags: upcoming-slot and/or status meta.is_sample_collected.
+    const isSampleCollected = Boolean(slotNorm.isSampleCollected) || assessmentSampleCollected === true;
     const scheduledSlotEnded = slotNorm.hasScheduledSlot && b2cSlotEnded;
     // Sample collected is API-driven (`is_sample_collected`); do not treat window end as collected.
     const slotStillUpcoming = slotNorm.hasScheduledSlot && !scheduledSlotEnded && !isSampleCollected;
@@ -958,16 +963,16 @@ const HomePage = ({
       return;
     }
 
-    // Metsights assigned but /upcoming-slot no longer returns the slot (post-collection cycle).
-    // Only treat the questionnaire as done when every section is finalized — partial drafts
-    // must keep the Complete Health Assessment CTA visible.
+    // Metsights assigned but no upcoming slot: only show collected UI when status meta says so.
     if (metsightsCycleAssigned && !slotNorm.hasScheduledSlot) {
       if (isQuestionnaireSubmitted) {
         setNoDataStage('analyzing');
         return;
       }
-      setNoDataStage('b2c_sample_collected');
-      return;
+      if (assessmentSampleCollected === true) {
+        setNoDataStage('b2c_sample_collected');
+        return;
+      }
     }
 
     if (!campFlowActive) {
@@ -1025,9 +1030,58 @@ const HomePage = ({
     slotNorm.isB2c,
     slotNorm.isB2b,
     slotNorm.isSampleCollected,
+    assessmentSampleCollected,
+    assessmentSampleStatusReady,
     b2cSlotEnded,
     b2cSlotLapsedSession,
     metsightsCycleAssigned,
+  ]);
+
+  useEffect(() => {
+    if (forceSlotPassedPreview || forceScheduledPreview) {
+      setAssessmentSampleCollected(null);
+      setAssessmentSampleStatusReady(true);
+      return undefined;
+    }
+
+    if (!showJourneyScreens || upcomingSlotStatus !== 'ready') {
+      setAssessmentSampleStatusReady(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setAssessmentSampleStatusReady(false);
+    const campEngagementId = Number(slotNorm.engagementId || 0);
+
+    (async () => {
+      try {
+        const flag = await fetchAssessmentSampleCollectedFlag({
+          engagementId: campEngagementId > 0 ? campEngagementId : undefined,
+        });
+        if (!cancelled) {
+          setAssessmentSampleCollected(flag);
+        }
+      } catch {
+        if (!cancelled) {
+          setAssessmentSampleCollected(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setAssessmentSampleStatusReady(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    showJourneyScreens,
+    upcomingSlotStatus,
+    forceRefreshFromProfile,
+    forceScheduledPreview,
+    forceSlotPassedPreview,
+    slotNorm.engagementId,
   ]);
 
   useEffect(() => {
@@ -2306,7 +2360,7 @@ const HomePage = ({
           <PrepStepsDeck />
 
           {renderJourneyHealthAssessmentSheet({
-            collectionComplete: Boolean(slotNorm.isSampleCollected),
+            collectionComplete: Boolean(slotNorm.isSampleCollected) || assessmentSampleCollected === true,
             showBloodCollectionRow: true,
           })}
 
@@ -2390,7 +2444,7 @@ const HomePage = ({
           <PrepStepsDeck />
 
           {renderJourneyHealthAssessmentSheet({
-            collectionComplete: Boolean(slotNorm.isSampleCollected),
+            collectionComplete: Boolean(slotNorm.isSampleCollected) || assessmentSampleCollected === true,
           })}
 
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
@@ -2406,10 +2460,9 @@ const HomePage = ({
   const showReassessmentSheet = showReassessmentBanner
     && !isReturningUserJourneyView
     && (slotNorm.hasScheduledSlot || showReassessmentUpdateNeeded);
-  // Collected vs pending comes only from slot.is_sample_collected while a slot is present.
-  const reassessmentCollectionComplete = slotNorm.hasScheduledSlot
-    ? Boolean(slotNorm.isSampleCollected)
-    : showReassessmentUpdateNeeded;
+  // Collected vs pending: upcoming-slot and/or status meta.is_sample_collected.
+  const reassessmentCollectionComplete = Boolean(slotNorm.isSampleCollected)
+    || assessmentSampleCollected === true;
 
   return (
     <div className={`home-page${showReassessmentSheet ? ' home-page--reassessment-banner' : ''}${showReassessmentSheet && showReassessmentUpdateNeeded ? ' home-page--reassessment-banner-tall' : ''}`}>
