@@ -1067,7 +1067,8 @@ const resolvePriorReportEngagementId = (rows, latestEngagementId) => {
 };
 
 /**
- * User has an older report visible but a newer Basic/Pro + FitPrint cycle still needs questionnaire.
+ * User has an older report visible but a newer Basic/Pro cycle still needs questionnaire.
+ * FitPrint on the latest engagement is not required — MetSights-only cycles still prompt.
  * When /assessments/me only lists the new open cycle (prior engagement missing) but home already
  * shows stable overview/report data, still prompt so Update Health Assessment can appear.
  */
@@ -1086,15 +1087,6 @@ export const resolveReassessmentPromptFromRows = (rawRows, {
   const latestEngagementId = String(extractEngagementIdFromRow(latestBasicOrPro) || '').trim();
   const latestBasicProAssessmentId = Number(extractAssessmentIdFromRow(latestBasicOrPro));
   if (!latestEngagementId || !Number.isFinite(latestBasicProAssessmentId) || latestBasicProAssessmentId <= 0) {
-    return { shouldPrompt: false };
-  }
-
-  const hasFitprintOnEngagement = rows.some((row) => (
-    normalizedAssessmentFamily(row) === 'fitprint'
-    && String(extractEngagementIdFromRow(row) || '').trim() === latestEngagementId
-  ));
-
-  if (!hasFitprintOnEngagement) {
     return { shouldPrompt: false };
   }
 
