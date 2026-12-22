@@ -1,0 +1,155 @@
+.cancel-blood-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cancel-blood-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.cancel-blood-sheet__panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-radius: 24px 24px 0 0;
+  border: 1px solid #3b4a43;
+  background: #0d1412;
+  box-sizing: border-box;
+}
+
+.cancel-blood-sheet__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cancel-blood-sheet__panel > h2 {
+  margin: 0 40px 0 0;
+  color: #fff;
+  font-family: "DM Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.cancel-blood-sheet__copy {
+  margin: 0;
+  color: #c8c6c5;
+  font-family: "DM Sans", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cancel-blood-sheet__label {
+  color: #e5e2e1;
+  font-family: "DM Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.cancel-blood-sheet__textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: none;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #3b4a43;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5e2e1;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.cancel-blood-sheet__textarea:focus {
+  outline: none;
+  border-color: rgba(233, 93, 92, 0.7);
+}
+
+.cancel-blood-sheet__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #3b4a43;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cancel-blood-sheet__summary span {
+  color: #9a9a9a;
+  font-family: "DM Sans", sans-serif;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.cancel-blood-sheet__summary strong {
+  color: #e5e2e1;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: pre-wrap;
+}
+
+.cancel-blood-sheet__error {
+  margin: 0;
+  color: #ffb4ab;
+  font-family: "DM Sans", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.cancel-blood-sheet__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.cancel-blood-sheet__btn {
+  flex: 1;
+  height: 42px;
+  border-radius: 12px;
+  font-family: "DM Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel-blood-sheet__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cancel-blood-sheet__btn--ghost {
+  border: 1px solid #3b4a43;
+  background: transparent;
+  color: #e5e2e1;
+}
+
+.cancel-blood-sheet__btn--danger {
+  border: 0;
+  background: #e95d5c;
+  color: #fff;
+}

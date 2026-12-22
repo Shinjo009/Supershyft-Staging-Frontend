@@ -826,6 +826,57 @@ export async function rescheduleHomeBloodTest({
 }
 
 /**
+ * Cancel a blood collection booking.
+ * POST /book/cancel/blood-test
+ */
+export async function cancelHomeBloodTest({
+  userId,
+  engagementId,
+  remarks,
+} = {}) {
+  const user_id = Number(userId);
+  const engagement_id = Number(engagementId);
+  const remarksValue = String(remarks || '').trim();
+  if (!Number.isInteger(user_id) || user_id <= 0) {
+    throw new Error('Missing user id for blood test cancel.');
+  }
+  if (!Number.isInteger(engagement_id) || engagement_id <= 0) {
+    throw new Error('Missing engagement for blood test cancel.');
+  }
+  if (!remarksValue) {
+    throw new Error('Please enter a reason for cancellation.');
+  }
+
+  const parsedBody = await authorizedRequest('/book/cancel/blood-test', {
+    method: 'POST',
+    payload: {
+      members: [
+        {
+          user_id,
+          engagement_id,
+          remarks: remarksValue,
+        },
+      ],
+    },
+    missingAuthMessage: 'Please log in to cancel this blood test.',
+  });
+
+  const members = Array.isArray(parsedBody?.data?.members)
+    ? parsedBody.data.members
+    : Array.isArray(parsedBody?.members)
+      ? parsedBody.members
+      : [];
+  const member = members[0];
+  if (!member) {
+    throw new Error('Unable to cancel this blood test.');
+  }
+  if (String(member.status || '').toLowerCase() !== 'success') {
+    throw new Error(String(member.message || 'Unable to cancel this blood test.'));
+  }
+  return member;
+}
+
+/**
  * @returns {Promise<unknown>}
  */
 export async function getMyBookingDrafts() {

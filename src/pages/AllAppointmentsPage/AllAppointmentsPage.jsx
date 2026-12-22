@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './AllAppointmentsPage.css';
 import RescheduleConsultationSheet from '../../components/RescheduleConsultationSheet';
+import CancelBloodTestSheet from '../../components/CancelBloodTestSheet';
 import { getMyAppointments } from '../../services/usersService';
 import {
   appointmentsFromConsultationRows,
@@ -109,6 +110,11 @@ const getDetailIconClass = (modeIcon) => {
 const formatCabinLabel = (cabinId) => {
   const id = Number(cabinId);
   return id > 0 ? `Cabin ${id}` : undefined;
+};
+
+const isBloodAppointment = (appointment) => {
+  const category = String(appointment?.category || appointment?.appointmentType || '').trim().toLowerCase();
+  return category === 'blood' || category === 'blood_test';
 };
 
 const canRescheduleConsultation = (appointment) => {
@@ -232,6 +238,7 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
   const [isLoadingConsultations, setIsLoadingConsultations] = useState(true);
   const [hasLoadedConsultations, setHasLoadedConsultations] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
   const [bloodInfoId, setBloodInfoId] = useState(null);
 
   const cyclePeriod = () => {
@@ -276,6 +283,13 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
       return;
     }
     setRescheduleTarget(appointment);
+  };
+
+  const openCancelBloodTest = (appointment) => {
+    if (!isBloodAppointment(appointment) || isBloodCollectionActionsClosed(appointment)) {
+      return;
+    }
+    setCancelTarget(appointment);
   };
 
   const mergedAppointments = useMemo(() => {
@@ -420,6 +434,9 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
+                  if (appointment.primaryAction === 'Cancel' && isBloodAppointment(appointment)) {
+                    openCancelBloodTest(appointment);
+                  }
                 }}
               >
                 {appointment.primaryAction}
@@ -767,6 +784,17 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
           onClose={() => setRescheduleTarget(null)}
           onSuccess={async () => {
             setRescheduleTarget(null);
+            await loadConsultations({ quiet: true });
+          }}
+        />
+      ) : null}
+
+      {cancelTarget ? (
+        <CancelBloodTestSheet
+          appointment={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onSuccess={async () => {
+            setCancelTarget(null);
             await loadConsultations({ quiet: true });
           }}
         />
