@@ -578,6 +578,10 @@
   padding-top: 20px;
 }
 
+.all-appointments-page__actions--consultation-cancel {
+  padding-top: 10px;
+}
+
 .all-appointments-page__info-btn--scheduled {
   position: absolute;
   top: 20px;

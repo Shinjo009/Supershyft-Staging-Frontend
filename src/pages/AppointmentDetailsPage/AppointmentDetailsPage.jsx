@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './AppointmentDetailsPage.css';
 import RescheduleConsultationSheet from '../../components/RescheduleConsultationSheet';
+import CancelConsultationSheet from '../../components/CancelConsultationSheet';
 import { getExpertById } from '../../services/expertsService';
 import { getMyConsultations } from '../../services/usersService';
-import { isBloodCollectionActionsClosed } from '../../utils/myConsultationsAppointments';
+import {
+  canCancelConsultationAppointment,
+  isBloodCollectionActionsClosed,
+} from '../../utils/myConsultationsAppointments';
 import backIcon from '../../images/AppointmentDetails/back.svg';
 import starIcon from '../../images/AppointmentDetails/star.svg';
 import dateIcon from '../../images/AppointmentDetails/icon-date.svg';
@@ -218,9 +222,16 @@ const findConsultationMatch = async (appointment) => {
   }
 };
 
-const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBack, onRescheduled }) => {
+const AppointmentDetailsPage = ({
+  appointment = null,
+  currentUserId = null,
+  onBack,
+  onRescheduled,
+  onCancelled,
+}) => {
   const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [showReschedule, setShowReschedule] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
   const [expertName, setExpertName] = useState('');
   const [expertSpecialty, setExpertSpecialty] = useState('');
   const [expertPhoto, setExpertPhoto] = useState('');
@@ -461,7 +472,15 @@ const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBa
           >
             Reschedule
           </button>
-          <button type="button" className="appointment-details-page__btn appointment-details-page__btn--ghost">
+          <button
+            type="button"
+            className="appointment-details-page__btn appointment-details-page__btn--ghost"
+            onClick={() => {
+              if (canCancelConsultationAppointment(appointment)) {
+                setShowCancel(true);
+              }
+            }}
+          >
             Cancel
           </button>
         </div>
@@ -480,6 +499,21 @@ const AppointmentDetailsPage = ({ appointment = null, currentUserId = null, onBa
             setShowReschedule(false);
             if (typeof onRescheduled === 'function') {
               onRescheduled(result, nextSlot);
+            } else {
+              onBack();
+            }
+          }}
+        />
+      ) : null}
+
+      {showCancel ? (
+        <CancelConsultationSheet
+          appointment={appointment}
+          onClose={() => setShowCancel(false)}
+          onSuccess={async () => {
+            setShowCancel(false);
+            if (typeof onCancelled === 'function') {
+              await onCancelled(appointment);
             } else {
               onBack();
             }

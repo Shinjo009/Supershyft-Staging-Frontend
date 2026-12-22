@@ -195,6 +195,46 @@ export const rescheduleExpertConsultation = async ({
   return parsedBody?.data ?? parsedBody;
 };
 
+/**
+ * Cancel a booked doctor or nutrition consultation.
+ * DELETE /experts/consultations/cancel
+ */
+export const cancelExpertConsultation = async ({
+  engagementId,
+  expertType,
+} = {}) => {
+  const engagement_id = Number(engagementId);
+  const expert_type = String(expertType || '').trim().toLowerCase();
+
+  if (!Number.isInteger(engagement_id) || engagement_id <= 0) {
+    throw new Error('Missing engagement for this consultation.');
+  }
+  if (expert_type !== 'doctor' && expert_type !== 'nutritionist') {
+    throw new Error('Consultation cancel is available for doctor and nutrition only.');
+  }
+
+  const parsedBody = await authorizedRequest('/experts/consultations/cancel', {
+    method: 'DELETE',
+    payload: {
+      engagement_id,
+      expert_type,
+    },
+    missingAuthMessage: 'Please log in to cancel this consultation.',
+  });
+
+  const body = parsedBody?.data && typeof parsedBody.data === 'object' && !Array.isArray(parsedBody.data)
+    ? parsedBody.data
+    : parsedBody;
+  const deletedCount = Number(body?.deleted_count);
+  const message = String(body?.message || parsedBody?.message || '').trim();
+
+  if (Number.isFinite(deletedCount) && deletedCount < 1) {
+    throw new Error(message || 'Unable to cancel this consultation.');
+  }
+
+  return body ?? parsedBody;
+};
+
 const resolveEngagementIdForConsent = async (engagementId) => {
   const direct = Number(engagementId);
   if (Number.isFinite(direct) && direct > 0) {

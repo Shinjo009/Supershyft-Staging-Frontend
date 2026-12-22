@@ -214,6 +214,35 @@ const parseConsultationStartMs = (dateStr, slotStr) => {
   return Number.isFinite(ms) ? ms : null;
 };
 
+export const resolveConsultationCancelExpertType = (appointment) => {
+  const raw = String(
+    appointment?.expertType
+    || appointment?.expert_type
+    || appointment?.category
+    || '',
+  ).trim().toLowerCase();
+
+  if (raw === 'nutritionist' || raw === 'nutrition') {
+    return 'nutritionist';
+  }
+  if (raw === 'doctor') {
+    return 'doctor';
+  }
+  return '';
+};
+
+export const canCancelConsultationAppointment = (appointment) => {
+  const status = String(appointment?.status || 'scheduled').trim().toLowerCase();
+  if (status && status !== 'scheduled') {
+    return false;
+  }
+  if (!resolveConsultationCancelExpertType(appointment)) {
+    return false;
+  }
+  const engagementId = Number(appointment?.engagementId ?? appointment?.engagement_id);
+  return Number.isFinite(engagementId) && engagementId > 0;
+};
+
 const BLOOD_ACTION_CUTOFF_MS = 12 * 60 * 60 * 1000;
 
 /** Blood Cancel/Reschedule stay available until 12 hours before collection. */

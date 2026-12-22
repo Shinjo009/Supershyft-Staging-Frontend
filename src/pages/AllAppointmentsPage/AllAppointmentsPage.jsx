@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './AllAppointmentsPage.css';
 import RescheduleConsultationSheet from '../../components/RescheduleConsultationSheet';
 import CancelBloodTestSheet from '../../components/CancelBloodTestSheet';
+import CancelConsultationSheet from '../../components/CancelConsultationSheet';
 import { getMyAppointments } from '../../services/usersService';
 import {
   appointmentsFromConsultationRows,
+  canCancelConsultationAppointment,
   isBloodCollectionActionsClosed,
   mergeAppointmentRows,
 } from '../../utils/myConsultationsAppointments';
@@ -191,6 +193,11 @@ const decorateScheduledAppointment = (item) => {
     next.primaryAction = next.primaryAction || 'Join Call';
     next.primaryTone = next.primaryTone || 'teal';
     next.secondaryAction = next.secondaryAction || 'Reschedule';
+    if (canCancelConsultationAppointment(next)) {
+      next.cancelAction = 'Cancel';
+    } else {
+      delete next.cancelAction;
+    }
     next.showInfo = true;
   }
 
@@ -230,7 +237,13 @@ const decorateScheduledAppointment = (item) => {
   return next;
 };
 
-const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], currentUserId = null }) => {
+const AllAppointmentsPage = ({
+  onBack,
+  onOpenAppointment,
+  onConsultationCancelled,
+  appointments = [],
+  currentUserId = null,
+}) => {
   const [activeStatus, setActiveStatus] = useState('scheduled');
   const [activeCategory, setActiveCategory] = useState('all');
   const [periodLabel, setPeriodLabel] = useState(PERIOD_OPTIONS[0]);
@@ -239,6 +252,7 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
   const [hasLoadedConsultations, setHasLoadedConsultations] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelConsultationTarget, setCancelConsultationTarget] = useState(null);
   const [bloodInfoId, setBloodInfoId] = useState(null);
 
   const cyclePeriod = () => {
@@ -290,6 +304,13 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
       return;
     }
     setCancelTarget(appointment);
+  };
+
+  const openCancelConsultation = (appointment) => {
+    if (!canCancelConsultationAppointment(appointment)) {
+      return;
+    }
+    setCancelConsultationTarget(appointment);
   };
 
   const mergedAppointments = useMemo(() => {
@@ -456,6 +477,21 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
                 {appointment.secondaryAction}
               </button>
             ) : null}
+          </div>
+        ) : null}
+
+        {appointment.cancelAction ? (
+          <div className="all-appointments-page__actions all-appointments-page__actions--consultation-cancel all-appointments-page__actions--single">
+            <button
+              className="all-appointments-page__action all-appointments-page__action--red"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                openCancelConsultation(appointment);
+              }}
+            >
+              {appointment.cancelAction}
+            </button>
           </div>
         ) : null}
 
@@ -796,6 +832,21 @@ const AllAppointmentsPage = ({ onBack, onOpenAppointment, appointments = [], cur
           onSuccess={async () => {
             setCancelTarget(null);
             await loadConsultations({ quiet: true });
+          }}
+        />
+      ) : null}
+
+      {cancelConsultationTarget ? (
+        <CancelConsultationSheet
+          appointment={cancelConsultationTarget}
+          onClose={() => setCancelConsultationTarget(null)}
+          onSuccess={async () => {
+            const cancelledAppointment = cancelConsultationTarget;
+            setCancelConsultationTarget(null);
+            await loadConsultations({ quiet: true });
+            if (typeof onConsultationCancelled === 'function') {
+              await onConsultationCancelled(cancelledAppointment);
+            }
           }}
         />
       ) : null}

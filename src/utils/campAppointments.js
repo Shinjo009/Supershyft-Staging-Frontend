@@ -73,6 +73,56 @@ const persistCampAppointments = (appointments) => {
   return appointments;
 };
 
+/** Mark the matching local doctor/nutrition reminder cancelled after a successful cancel. */
+export const markCampConsultationCancelled = ({
+  engagementId,
+  consultationId,
+  category,
+} = {}) => {
+  const current = readCampAppointments();
+  const wantedCategory = String(category || '').trim().toLowerCase();
+  const wantedEngagement = Number(engagementId);
+  const wantedConsultation = Number(consultationId);
+  let changed = false;
+
+  const next = current.map((item) => {
+    if (!item || item.status !== 'scheduled') {
+      return item;
+    }
+
+    const itemCategory = String(item.category || item.expertType || '').trim().toLowerCase();
+    if (itemCategory !== 'doctor' && itemCategory !== 'nutritionist') {
+      return item;
+    }
+    if (wantedCategory && itemCategory !== wantedCategory) {
+      return item;
+    }
+
+    const itemEngagement = Number(item.engagementId ?? item.engagement_id);
+    const itemConsultation = Number(item.consultationId ?? item.consultation_id);
+    const engagementMatch = Number.isFinite(wantedEngagement) && wantedEngagement > 0
+      && Number.isFinite(itemEngagement) && itemEngagement === wantedEngagement;
+    const consultationMatch = Number.isFinite(wantedConsultation) && wantedConsultation > 0
+      && Number.isFinite(itemConsultation) && itemConsultation === wantedConsultation;
+    const localHasIds = (Number.isFinite(itemEngagement) && itemEngagement > 0)
+      || (Number.isFinite(itemConsultation) && itemConsultation > 0);
+    const categoryFallback = Boolean(wantedCategory) && itemCategory === wantedCategory && !localHasIds;
+
+    if (!engagementMatch && !consultationMatch && !categoryFallback) {
+      return item;
+    }
+
+    changed = true;
+    return {
+      ...item,
+      status: 'cancelled',
+      cancelReason: item.cancelReason || 'Cancelled',
+    };
+  });
+
+  return changed ? persistCampAppointments(next) : current;
+};
+
 /** Mark locally stored scheduled appointments as cancelled once their slot has ended. */
 export const expirePastCampAppointments = (appointments = [], nowMs = Date.now()) => {
   let changed = false;

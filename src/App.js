@@ -12,6 +12,7 @@ import {
 import { CAMP_DOCTOR_CONSULTATION_ENABLED } from './pages/CampDoctorConsultationPage/campDoctorConsultationConfig';
 import {
   getUpcomingCampAppointment,
+  markCampConsultationCancelled,
   readCampAppointments,
   reconcileCampAppointmentsWithApi,
   saveCampAppointment,
@@ -1658,6 +1659,28 @@ function App() {
     };
   }, [currentPage, forceHomeApiRefresh, isBootstrappingSession, selectedAccountId, currentUserId]);
 
+  const handleConsultationCancelled = async (appointment) => {
+    const engagementId = Number(appointment?.engagementId ?? appointment?.engagement_id);
+    const consultationId = Number(appointment?.consultationId ?? appointment?.consultation_id);
+    const category = String(appointment?.category || appointment?.expertType || '').trim().toLowerCase();
+
+    setCampAppointments(markCampConsultationCancelled({
+      engagementId,
+      consultationId,
+      category,
+    }));
+
+    try {
+      const apiAppointments = await fetchMyConsultationAppointments();
+      setCampAppointments((current) => reconcileCampAppointmentsWithApi(
+        current,
+        Array.isArray(apiAppointments) ? apiAppointments : [],
+      ));
+    } catch (error) {
+      console.error('Failed to refresh appointments after consultation cancel:', error);
+    }
+  };
+
   const readOtpDeliveryFromResponse = (response) => {
     const payload = response?.data && typeof response.data === 'object'
       ? response.data
@@ -2793,6 +2816,7 @@ function App() {
             } : null);
             setCurrentPage('appointment-details');
           }}
+          onConsultationCancelled={handleConsultationCancelled}
           onBack={() => {
             console.log('Back to Profile');
             setCurrentPage('profile');
@@ -2817,6 +2841,11 @@ function App() {
                 cabin: nextSlot.cabin ?? selectedAppointment.cabin,
               });
             }
+            setCurrentPage('all-appointments');
+          }}
+          onCancelled={async (appointment) => {
+            await handleConsultationCancelled(appointment);
+            setSelectedAppointment(null);
             setCurrentPage('all-appointments');
           }}
         />
