@@ -27,7 +27,7 @@ import {
   resolveEngagementIdFromAssessmentId,
   resolveHealthSpanIndexSourcesFromRows,
 } from '../../services/reportService';
-import { getMyUpcomingSlot } from '../../services/usersService';
+import { getMyAppointments, getMyUpcomingSlot } from '../../services/usersService';
 import {
   hasNutritionLogQuestionnaireDraft,
   hasFamilyHistoryQuestionnaireDraft,
@@ -612,6 +612,73 @@ const isScheduledSlotWindowEnded = (slotNorm, now = new Date()) => {
   return now.getTime() >= endAt.getTime() + B2C_SLOT_END_GRACE_MS;
 };
 
+const isBloodAppointmentRow = (item) => {
+  const type = String(item?.appointment_type || item?.appointmentType || '').trim().toLowerCase();
+  return type === 'blood_test' || type === 'blood' || Boolean(item?.blood_booking_id || item?.bloodBookingId);
+};
+
+const localYmd = (now = new Date()) => {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+/** True when the blood collection date/window is already over. */
+const isBloodCollectionDatePassed = (dateRaw, slotRaw, now = new Date()) => {
+  const ymd = String(dateRaw || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    return false;
+  }
+  const today = localYmd(now);
+  if (ymd < today) {
+    return true;
+  }
+  if (ymd > today) {
+    return false;
+  }
+  const endAt = parseSlotBoundaryDate(ymd, slotRaw);
+  if (!endAt) {
+    return false;
+  }
+  return now.getTime() >= endAt.getTime() + B2C_SLOT_END_GRACE_MS;
+};
+
+const bloodAppointmentSortKey = (item) => `${String(item?.date || '').slice(0, 10)}T${String(item?.slot || '')}`;
+
+const pickLatestBloodAppointment = (rows) => {
+  const bloodRows = (Array.isArray(rows) ? rows : []).filter(isBloodAppointmentRow);
+  if (bloodRows.length === 0) {
+    return null;
+  }
+  return [...bloodRows].sort((a, b) => bloodAppointmentSortKey(b).localeCompare(bloodAppointmentSortKey(a)))[0];
+};
+
+const normalizeMissedBloodAppointment = (item) => {
+  if (!item || typeof item !== 'object') {
+    return { ...EMPTY_UPCOMING_SLOT };
+  }
+  const engagementType = String(item.engagement_type || item.engagementType || '').trim().toLowerCase();
+  const collectionType = String(item.blood_collection_type || '').trim().toLowerCase();
+  const isHome = collectionType === 'home_collection' || collectionType === 'home' || engagementType === 'b2c';
+  const slotStart = String(item.slot || item.slot_start_time || '').trim();
+  return {
+    ...EMPTY_UPCOMING_SLOT,
+    hasScheduledSlot: false,
+    isB2b: engagementType === 'b2b' || collectionType === 'camp_collection' || collectionType === 'camp',
+    isB2c: engagementType === 'b2c' || isHome,
+    slotStart,
+    slotEnd: String(item.slot_end_time || item.slot_end || slotStart).trim(),
+    engagementDateRaw: String(item.date || item.engagement_date || '').trim(),
+    engagementId: Number(item.engagement_id || item.engagementId || 0) || 0,
+    locationDisplay: String(item.location || item.address || item.collection_address || '').trim(),
+    locationType: isHome ? 'home' : (item.cabin ? 'cabin' : ''),
+    locationAddress: String(item.address || item.collection_address || '').trim(),
+    cabin: String(item.cabin || '').trim(),
+    isSampleCollected: false,
+  };
+};
+
 const parseResponseBody = async (response) => {
   const contentType = response?.headers?.get?.('content-type') || '';
   if (contentType.toLowerCase().includes('application/json')) {
@@ -727,6 +794,9 @@ const HomePage = ({
   /** GET /assessments/{id}/status meta.is_sample_collected: true | false | null (no blood / unknown). */
   const [assessmentSampleCollected, setAssessmentSampleCollected] = useState(null);
   const [assessmentSampleStatusReady, setAssessmentSampleStatusReady] = useState(false);
+  /** Past blood appointment used when upcoming-slot is empty after the collection date. */
+  const [missedCollectionSlot, setMissedCollectionSlot] = useState(null);
+  const [missedCollectionLookupReady, setMissedCollectionLookupReady] = useState(false);
   /** When camp B2B no-data UI needs nutrition-log draft check; false until that request finishes (avoids camp → analyzing flicker). */
   const [isB2bCampNoDataGateResolved, setIsB2bCampNoDataGateResolved] = useState(true);
   const [hasStableOverviewData, setHasStableOverviewData] = useState(() => hasRenderableOverviewData(preloadedData));
@@ -784,6 +854,9 @@ const HomePage = ({
   );
 
   const slotNorm = upcomingSlotNormalized || EMPTY_UPCOMING_SLOT;
+  const displaySlotNorm = slotNorm.hasScheduledSlot
+    ? slotNorm
+    : (missedCollectionSlot || slotNorm);
   const b2cSlotLapsedSession = isB2cSlotLapsedInSession();
   const campFlowActive = Boolean(slotNorm.hasScheduledSlot)
     || process.env.REACT_APP_B2B_CAMP_FLOW === 'true'
@@ -937,7 +1010,7 @@ const HomePage = ({
     if (!showJourneyScreens || upcomingSlotStatus !== 'ready') {
       return;
     }
-    if (!isB2bCampNoDataGateResolved || !assessmentSampleStatusReady) {
+    if (!isB2bCampNoDataGateResolved || !assessmentSampleStatusReady || !missedCollectionLookupReady) {
       return;
     }
 
@@ -946,6 +1019,15 @@ const HomePage = ({
     const scheduledSlotEnded = slotNorm.hasScheduledSlot && b2cSlotEnded;
     // Sample collected is API-driven (`is_sample_collected`); do not treat window end as collected.
     const slotStillUpcoming = slotNorm.hasScheduledSlot && !scheduledSlotEnded && !isSampleCollected;
+    const missedAppointmentDatePassed = Boolean(
+      missedCollectionSlot
+      && isBloodCollectionDatePassed(
+        missedCollectionSlot.engagementDateRaw,
+        missedCollectionSlot.slotEnd || missedCollectionSlot.slotStart,
+      ),
+    );
+    const collectionDatePassed = scheduledSlotEnded
+      || (!slotNorm.hasScheduledSlot && missedAppointmentDatePassed);
 
     // True sample collected (camp / lab webhook / admin) — never infer from booking or clock.
     if (isSampleCollected) {
@@ -957,65 +1039,40 @@ const HomePage = ({
       return;
     }
 
+    // Sample not collected: never show Analysis in Progress.
     // Upcoming slot (B2B or B2C): stay on scheduled even if questionnaire was filled early; hide CTA only.
     if (slotStillUpcoming && campFlowActive) {
       setNoDataStage('camp_scheduled');
       return;
     }
 
-    // Metsights assigned but no upcoming slot: only show collected UI when status meta says so.
-    if (metsightsCycleAssigned && !slotNorm.hasScheduledSlot) {
-      if (isQuestionnaireSubmitted) {
-        setNoDataStage('analyzing');
-        return;
-      }
-      if (assessmentSampleCollected === true) {
-        setNoDataStage('b2c_sample_collected');
-        return;
-      }
+    // Collection date passed and sample was not collected — existing missed/slot-passed screen.
+    if (collectionDatePassed) {
+      setNoDataStage('slot_passed');
+      return;
+    }
+
+    // Metsights assigned, upcoming-slot empty, sample not collected.
+    // Show slot-passed unless appointments still have a future collection date.
+    if (
+      metsightsCycleAssigned
+      && !slotNorm.hasScheduledSlot
+      && assessmentSampleCollected === false
+      && (!missedCollectionSlot || missedAppointmentDatePassed)
+    ) {
+      setNoDataStage('slot_passed');
+      return;
     }
 
     if (!campFlowActive) {
       return;
     }
 
-    // B2C: window may have ended, but stay on scheduled/pending until is_sample_collected is true.
-    const b2cFlowActive = slotNorm.isB2c || b2cSlotLapsedSession;
-    if (b2cFlowActive && slotNorm.hasScheduledSlot) {
+    if (slotNorm.hasScheduledSlot) {
       setNoDataStage('camp_scheduled');
       return;
     }
 
-    // B2B: assigned collection window ended — prompt walk-in at Collection Cabin (sample still pending).
-    if (scheduledSlotEnded && slotNorm.isB2b) {
-      try {
-        if (isQuestionnaireSubmitted) {
-          setNoDataStage('analyzing');
-          return;
-        }
-        if (sessionStorage.getItem('ss_b2b_opened_questionnaire') === '1') {
-          setNoDataStage('analyzing_questionnaire_pending');
-          return;
-        }
-      } catch {
-        // ignore
-      }
-      setNoDataStage('slot_passed');
-      return;
-    }
-
-    try {
-      if (isQuestionnaireSubmitted) {
-        setNoDataStage('analyzing');
-        return;
-      }
-      if (sessionStorage.getItem('ss_b2b_opened_questionnaire') === '1') {
-        setNoDataStage('analyzing_questionnaire_pending');
-        return;
-      }
-    } catch {
-      // ignore
-    }
     setNoDataStage('camp_scheduled');
   }, [
     showJourneyScreens,
@@ -1032,6 +1089,8 @@ const HomePage = ({
     slotNorm.isSampleCollected,
     assessmentSampleCollected,
     assessmentSampleStatusReady,
+    missedCollectionLookupReady,
+    missedCollectionSlot,
     b2cSlotEnded,
     b2cSlotLapsedSession,
     metsightsCycleAssigned,
@@ -1041,6 +1100,8 @@ const HomePage = ({
     if (forceSlotPassedPreview || forceScheduledPreview) {
       setAssessmentSampleCollected(null);
       setAssessmentSampleStatusReady(true);
+      setMissedCollectionSlot(forceSlotPassedPreview ? PREVIEW_SLOT_PASSED_SLOT : null);
+      setMissedCollectionLookupReady(true);
       return undefined;
     }
 
@@ -1082,6 +1143,57 @@ const HomePage = ({
     forceScheduledPreview,
     forceSlotPassedPreview,
     slotNorm.engagementId,
+  ]);
+
+  useEffect(() => {
+    if (forceSlotPassedPreview || forceScheduledPreview) {
+      setMissedCollectionLookupReady(true);
+      return undefined;
+    }
+
+    if (!showJourneyScreens || upcomingSlotStatus !== 'ready') {
+      setMissedCollectionLookupReady(false);
+      return undefined;
+    }
+
+    if (slotNorm.hasScheduledSlot) {
+      setMissedCollectionSlot(null);
+      setMissedCollectionLookupReady(true);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setMissedCollectionLookupReady(false);
+
+    (async () => {
+      try {
+        const response = await getMyAppointments({ page: 1, limit: 50 });
+        if (cancelled) {
+          return;
+        }
+        const latestBlood = pickLatestBloodAppointment(response?.data);
+        setMissedCollectionSlot(latestBlood ? normalizeMissedBloodAppointment(latestBlood) : null);
+      } catch {
+        if (!cancelled) {
+          setMissedCollectionSlot(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setMissedCollectionLookupReady(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    showJourneyScreens,
+    upcomingSlotStatus,
+    forceRefreshFromProfile,
+    forceScheduledPreview,
+    forceSlotPassedPreview,
+    slotNorm.hasScheduledSlot,
   ]);
 
   useEffect(() => {
@@ -2091,8 +2203,16 @@ const HomePage = ({
       );
     }
 
+    if (!assessmentSampleStatusReady || !missedCollectionLookupReady) {
+      return (
+        <div className="home-page home-page--slot-loading" aria-busy="true" aria-label="Loading sample collection status">
+          <NavBar defaultActive="home" onNavigate={handleNavigate} />
+        </div>
+      );
+    }
+
     // Camp flow: wait for nutrition-log draft check before picking analyzing vs scheduled (avoids UI jumping).
-    if (campFlowActive && !isB2bCampNoDataGateResolved) {
+    if ((campFlowActive || metsightsCycleAssigned) && !isB2bCampNoDataGateResolved) {
       return (
         <div className="home-page home-page--slot-loading" aria-busy="true" aria-label="Loading health assessment status">
           <NavBar defaultActive="home" onNavigate={handleNavigate} />
@@ -2370,14 +2490,23 @@ const HomePage = ({
     }
 
     if (noDataStage === 'slot_passed') {
-      const slotLocationLines = formatSlotLocationLines(slotNorm);
+      const passedSlot = displaySlotNorm;
+      const slotLocationLines = formatSlotLocationLines(passedSlot);
       const cabinTitle = slotLocationLines.primary || 'Collection Cabin';
       const cabinSub = slotLocationLines.secondary || '';
       const showCampQuestionnaireCta = showHealthQuestionnaireCta;
+      const isHomeCollectionMissed = !passedSlot.isB2b;
+      const homeWindowTitle = formatB2cTestingWindowTitle(passedSlot);
+      const homeDateParts = formatEngagementDateParts(
+        passedSlot.engagementDateRaw,
+        passedSlot.engagementDayLabel,
+      );
 
       return (
         <div
-          className={`home-page home-page--no-data-scheduled home-page--b2b-camp home-page--slot-passed${
+          className={`home-page home-page--no-data-scheduled ${
+            isHomeCollectionMissed ? 'home-page--b2c-scheduled' : 'home-page--b2b-camp'
+          } home-page--slot-passed${
             showCampQuestionnaireCta ? ' home-page--reassessment-banner-tall' : ''
           }`}
         >
@@ -2424,21 +2553,43 @@ const HomePage = ({
           </section>
 
           <div className="home-page-scheduled__card home-page-scheduled__card--home-collection-wrap">
-            <SlotDetailsCard
-              title="Collection Cabin"
-              rows={[
-                {
-                  id: 'cabin',
-                  icon: 'cabin',
-                  title: cabinTitle,
-                  sub: cabinSub,
-                },
-              ]}
-              walkInMessage={{
-                prefix: 'Walk in & complete your health check ',
-                highlight: 'now',
-              }}
-            />
+            {isHomeCollectionMissed ? (
+              <SlotDetailsCard
+                title={homeWindowTitle}
+                rows={[
+                  {
+                    id: 'engagement-date',
+                    icon: 'calendar',
+                    title: homeDateParts.primary,
+                    sub: homeDateParts.secondary,
+                  },
+                  ...(slotLocationLines.primary
+                    ? [{
+                      id: 'location',
+                      icon: 'location',
+                      title: slotLocationLines.primary,
+                      sub: slotLocationLines.secondary,
+                    }]
+                    : []),
+                ]}
+              />
+            ) : (
+              <SlotDetailsCard
+                title="Collection Cabin"
+                rows={[
+                  {
+                    id: 'cabin',
+                    icon: 'cabin',
+                    title: cabinTitle,
+                    sub: cabinSub,
+                  },
+                ]}
+                walkInMessage={{
+                  prefix: 'Walk in & complete your health check ',
+                  highlight: 'now',
+                }}
+              />
+            )}
           </div>
 
           <PrepStepsDeck />
